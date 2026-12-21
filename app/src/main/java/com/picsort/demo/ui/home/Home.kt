@@ -19,74 +19,114 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.picsort.demo.R
-import com.picsort.demo.data.Samples
 import com.picsort.demo.domain.*
 import com.picsort.demo.navigation.*
 import com.picsort.demo.ui.components.*
 import com.picsort.demo.ui.theme.tokens
 
 @Composable
-fun Home(app: AppState, model: PicSortModel) {
+fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSettings: () -> Unit) {
     val session = app.review.session
-    val cover = Samples.byId[session?.current]?.art ?: R.drawable.mountain
+    val catalog = app.catalog
+    val photos = catalog.media.filter { it.kind == Kind.PHOTO }
+    val videos = catalog.media.filter { it.kind == Kind.VIDEO }
+    val cover = catalog.byId[session?.current] ?: catalog.media.firstOrNull()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 65.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.brand), null, Modifier.size(58.dp))
             Text("拾影", Modifier.weight(1f), color = tokens.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             IconTap(Symbol.SETTINGS, "设置", { model.go(Page.Settings) }, tokens.muted)
         }
-        Surface(shape = RoundedCornerShape(20.dp), color = tokens.wash) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Heading(if (session == null) "开始整理" else "继续整理")
-                    Note(if (session == null) "模拟媒体 · 共 ${Samples.media.size} 项"
-                        else "已查看 ${session.viewed.size} / ${session.ordered.size} 项")
-                    if (session != null && session.ordered.isNotEmpty()) {
-                        Progress(session.viewed.size.toFloat() / session.ordered.size, Modifier.fillMaxWidth())
-                    }
-                    Action(if (session == null) "开始整理" else "继续整理", {
-                        if (session == null) model.start(Filter.ALL) else model.resume()
-                    }, Modifier.fillMaxWidth())
+        if (!catalog.demo && !app.access.granted) {
+            Surface(shape = PanelShape, color = tokens.wash) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Heading("浏览手机相册")
+                    Note("选择可访问的照片和视频。拾影在本机只读浏览。")
+                    Action("授权访问相册", requestAccess, Modifier.fillMaxWidth(), symbol = Symbol.PHOTO)
+                    Action("在系统设置管理权限", openSettings, Modifier.fillMaxWidth(), outlined = true)
                 }
-                Artwork(cover, Modifier.weight(.59f).aspectRatio(.86f).clip(PanelShape))
+            }
+            Action("体验模拟样片", { model.demo(true) }, Modifier.fillMaxWidth(), outlined = true)
+            return@Column
+        }
+        if (!catalog.demo) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val status = when {
+                    app.access.partial -> "仅整理已授权媒体"
+                    !app.access.photos -> "仅授权视频"
+                    !app.access.videos -> "仅授权照片"
+                    else -> "手机相册 · 只读"
+                }
+                Note(status, Modifier.weight(1f))
+                if (app.access.partial) TextButton(onClick = requestAccess) { Text("重新选择") }
+                else TextButton(onClick = { model.refresh() }) { Text("刷新") }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Heading("媒体分类", Modifier.weight(1f))
-                TextButton(onClick = { model.start(Filter.ALL) }) { Text("全部媒体") }
+        if (app.loading && catalog.media.isEmpty()) {
+            CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            Note("正在读取可访问媒体")
+        } else if (app.galleryError || catalog.media.isEmpty()) {
+            Heading(if (app.galleryError) "暂时无法读取相册" else "没有可整理的媒体")
+            Note(if (app.galleryError) "相册状态可能已变化，可以重新读取。" else "添加照片或视频，或重新选择可访问的媒体。")
+            Action("刷新相册", { model.refresh() }, Modifier.fillMaxWidth(), outlined = true)
+        } else {
+            Surface(shape = RoundedCornerShape(20.dp), color = tokens.wash) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Heading(if (session == null) "开始整理" else "继续整理")
+                        Note(if (session == null) {
+                            (if (catalog.demo) "模拟媒体" else "可访问媒体") + " · 共 ${catalog.media.size} 项"
+                        } else "已查看 ${session.viewed.size} / ${session.ordered.size} 项")
+                        if (session != null && session.ordered.isNotEmpty()) {
+                            Progress(session.viewed.size.toFloat() / session.ordered.size, Modifier.fillMaxWidth())
+                        }
+                        Action(if (session == null) "开始整理" else "继续整理", {
+                            if (session == null) model.start(Filter.ALL) else model.resume()
+                        }, Modifier.fillMaxWidth())
+                    }
+                    cover?.let { MediaArtwork(it, Modifier.weight(.59f).aspectRatio(.86f).clip(PanelShape)) }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile("照片", "${Samples.media.count { it.kind == Kind.PHOTO }} 张", R.drawable.lake,
-                    Modifier.weight(1f)) { model.start(Filter.PHOTO) }
-                Tile("视频", "${Samples.media.count { it.kind == Kind.VIDEO }} 个", R.drawable.wave,
-                    Modifier.weight(1f), video = true) { model.start(Filter.VIDEO) }
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Heading("媒体分类", Modifier.weight(1f))
+                    TextButton(onClick = { model.start(Filter.ALL) }) { Text("全部媒体") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile("照片", "${photos.size} 张", R.drawable.lake, Modifier.weight(1f),
+                        media = if (catalog.demo) null else photos.firstOrNull(), fallback = catalog.demo,
+                        enabled = photos.isNotEmpty()) { model.start(Filter.PHOTO) }
+                    Tile("视频", "${videos.size} 个", R.drawable.wave, Modifier.weight(1f), video = true,
+                        media = if (catalog.demo) null else videos.firstOrNull(), fallback = catalog.demo,
+                        enabled = videos.isNotEmpty()) { model.start(Filter.VIDEO) }
+                }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Heading("按相册整理", Modifier.weight(1f))
-                TextButton(onClick = { model.go(Page.Albums) }) { Text("查看全部"); Glyph(Symbol.RIGHT, tokens.green) }
-            }
-            Samples.albums.take(2).forEachIndexed { index, album ->
-                HomeRow(album.name, "${Samples.media.count { it.album == album.name }} 项", {
-                    model.start(Filter.ALL, album.name)
-                }) {
-                    Artwork(if (index == 0) R.drawable.flower else R.drawable.ridge,
-                        Modifier.size(width = 61.dp, height = 49.dp).clip(SmallShape))
+            if (catalog.albums.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Heading("按相册整理", Modifier.weight(1f))
+                    TextButton(onClick = { model.go(Page.Albums) }) { Text("查看全部"); Glyph(Symbol.RIGHT, tokens.green) }
+                }
+                catalog.albums.take(2).forEach { album ->
+                    HomeRow(album.name, "${catalog.media.count { it.album == album.id }} 项", {
+                        model.start(Filter.ALL, album.id)
+                    }) {
+                        MediaArtwork(album.cover, Modifier.size(width = 61.dp, height = 49.dp).clip(SmallShape))
+                    }
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val bytes = app.review.pending.sumOf { Samples.byId.getValue(it).bytes }
-            HomeRow("待删除 ${app.review.pending.size} 项", "预计释放 ${size(bytes)}", {
+            val bytes = app.review.pending.sumOf { catalog.byId[it]?.bytes ?: 0L }
+            HomeRow("待删除 ${app.review.pending.size} 项", if (catalog.demo) "预计释放 ${size(bytes)}" else "仅本次会话标记", {
                 model.go(Page.Pending)
             }, danger = true) { Glyph(Symbol.BIN, tokens.redInk, Modifier.size(30.dp)) }
-            HomeRow("压缩任务", "查看模拟任务", { model.go(Page.Jobs) }) {
+            if (catalog.demo) HomeRow("压缩任务", "查看模拟任务", { model.go(Page.Jobs) }) {
                 Glyph(Symbol.SHRINK, tokens.green, Modifier.size(30.dp))
             }
+            Action(if (catalog.demo) "返回手机相册" else "体验模拟样片", { model.demo(!catalog.demo) },
+                Modifier.fillMaxWidth(), outlined = true)
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -113,43 +153,44 @@ private fun HomeRow(
 fun Albums(app: AppState, model: PicSortModel) {
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var menu by remember { mutableStateOf(false) }
-    val grouped = Samples.media.filter(filter::accepts).groupBy(Media::album)
-    val albums = Samples.albums.filter { it.name in grouped }
-        .sortedBy { album -> app.sort.order(Samples.media).indexOfFirst { it.album == album.name && filter.accepts(it) } }
+    val ordered = remember(app.catalog, app.sort, filter) { app.sort.order(app.catalog.media.filter(filter::accepts)) }
+    val grouped = remember(ordered) { ordered.groupBy(Media::album) }
+    val rows = remember(grouped) { grouped.values.chunked(2) }
     Column {
         TopBar("相册", model::back)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Note("${albums.size} 个相册 · ${grouped.values.sumOf { it.size }} 项", Modifier.weight(1f))
-                Box {
-                    OutlinedButton(onClick = { menu = true }, contentPadding = PaddingValues(horizontal = 11.dp)) {
-                        Text(app.sort.label)
-                        Spacer(Modifier.width(4.dp))
-                        Glyph(Symbol.DOWN, tokens.green, Modifier.size(16.dp))
-                    }
-                    DropdownMenu(menu, { menu = false }) {
-                        Sort.entries.forEach { sort ->
-                            DropdownMenuItem(text = { Text(sort.label) }, onClick = { menu = false; model.sort(sort) })
-                        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Note("${grouped.size} 个相册 · ${ordered.size} 项", Modifier.weight(1f))
+            Box {
+                OutlinedButton(onClick = { menu = true }, contentPadding = PaddingValues(horizontal = 11.dp)) {
+                    Text(app.sort.label)
+                    Spacer(Modifier.width(4.dp))
+                    Glyph(Symbol.DOWN, tokens.green, Modifier.size(16.dp))
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    Sort.entries.forEach { sort ->
+                        DropdownMenuItem(text = { Text(sort.label) }, onClick = { menu = false; model.sort(sort) })
                     }
                 }
             }
-            Segments(Filter.entries.map(Filter::label), filter.ordinal, { filter = Filter.entries[it] }, Modifier.fillMaxWidth(.72f))
-            albums.chunked(2).forEach { row ->
+        }
+        Segments(Filter.entries.map(Filter::label), filter.ordinal, { filter = Filter.entries[it] },
+            Modifier.fillMaxWidth(.72f).padding(horizontal = 16.dp, vertical = 8.dp))
+        androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(rows.size) { index ->
+                val row = rows[index]
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { album ->
-                        val items = grouped.getValue(album.name)
+                    row.forEach { items ->
+                        val cover = items.first()
                         val isVideo = items.all { it.kind == Kind.VIDEO }
-                        Tile(album.name, "${items.size} 项", if (filter == Filter.VIDEO) items.first().art else album.cover,
-                            Modifier.weight(1f), isVideo, if (isVideo) items.first().time else null) {
-                            model.start(filter, album.name)
+                        Tile(cover.albumLabel, "${items.size} 项", cover.art, Modifier.weight(1f),
+                            isVideo, if (isVideo && cover.duration > 0) cover.time else null, media = cover) {
+                            model.start(filter, cover.album)
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

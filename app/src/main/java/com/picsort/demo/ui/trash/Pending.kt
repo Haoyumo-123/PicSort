@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.picsort.demo.data.Samples
 import com.picsort.demo.domain.*
 import com.picsort.demo.navigation.*
 import com.picsort.demo.ui.components.*
@@ -27,14 +26,14 @@ import com.picsort.demo.ui.theme.tokens
 
 @Composable
 fun Pending(app: AppState, model: PicSortModel) {
-    val all = app.review.pending.map(Samples.byId::getValue)
-    val totalBytes = all.sumOf(Media::bytes)
+    val all = app.review.pending.mapNotNull(app.catalog.byId::get)
+    val totalBytes = all.sumOf { it.bytes ?: 0L }
     val photos = all.count { it.kind == Kind.PHOTO }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf(setOf<String>()) }
     var dialog by rememberSaveable { mutableStateOf("") }
-    val shown = all.filter(filter::accepts).sortedByDescending(Media::day)
+    val shown = all.filter(filter::accepts).sortedByDescending(Media::timestamp)
 
     Column(Modifier.fillMaxSize()) {
         TopBar("待删除", model::back) {
@@ -49,7 +48,7 @@ fun Pending(app: AppState, model: PicSortModel) {
                 Column {
                     Heading("${all.size} 项待删除")
                     Note("预计释放 ${size(totalBytes)}")
-                    Note("模拟标记 · 原文件尚未删除")
+                    Note(if (app.catalog.demo) "模拟标记 · 原文件尚未删除" else "仅记录标记 · 相册只读")
                 }
             }
         }
@@ -76,7 +75,7 @@ fun Pending(app: AppState, model: PicSortModel) {
                             if (selecting) selection = if (selected) selection - item.id else selection + item.id
                             else model.go(Page.Preview(item.id))
                         }) {
-                        Artwork(item.art, Modifier.fillMaxSize())
+                        MediaArtwork(item, Modifier.fillMaxSize())
                         Box(Modifier.align(Alignment.TopEnd).padding(3.dp).background(tokens.paper.copy(alpha = .95f), CircleShape)) {
                             if (selecting) Checkbox(selected, {
                                 selection = if (it) selection + item.id else selection - item.id
@@ -91,14 +90,14 @@ fun Pending(app: AppState, model: PicSortModel) {
                 }
             }
         }
-        Note("回收站流程演示", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+        Note(if (app.catalog.demo) "回收站流程演示" else "M2 只读模式", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(if (selecting) "恢复所选 (${selection.size})" else "全部恢复",
                 { dialog = "restore" }, Modifier.weight(1f), outlined = true,
                 enabled = if (selecting) selection.isNotEmpty() else all.isNotEmpty())
             Action("移入回收站", { dialog = "trash" }, Modifier.weight(1f), danger = true,
-                enabled = all.isNotEmpty(), symbol = Symbol.BIN)
+                enabled = app.catalog.demo && all.isNotEmpty(), symbol = Symbol.BIN)
         }
     }
 
@@ -128,8 +127,8 @@ fun Report(app: AppState, model: PicSortModel) {
     val session = app.review.session
     val viewed = session?.viewed.orEmpty()
     val marked = viewed.count(app.review.pending::contains)
-    val pending = app.review.pending.map(Samples.byId::getValue)
-    val bytes = pending.sumOf(Media::bytes)
+    val pending = app.review.pending.mapNotNull(app.catalog.byId::get)
+    val bytes = pending.sumOf { it.bytes ?: 0L }
     Column {
         TopBar("整理结果", model::back)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -138,7 +137,7 @@ fun Report(app: AppState, model: PicSortModel) {
                 Glyph(Symbol.CHECK, tokens.onGreen, Modifier.size(31.dp))
             }
             Heading("本次整理结果")
-            Note("共查看 ${viewed.size} 项模拟媒体")
+            Note("共查看 ${viewed.size} 项" + if (app.catalog.demo) "模拟媒体" else "相册媒体")
             Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = tokens.wash) {
                 Column(Modifier.padding(16.dp)) {
                     Note("预计释放空间 · 原件彻底清除后")
@@ -148,13 +147,13 @@ fun Report(app: AppState, model: PicSortModel) {
             Heading("本次整理", Modifier.fillMaxWidth())
             Stat("已查看未标记", "${viewed.size - marked} 项", Symbol.CHECK)
             Stat("已查看待删除", "$marked 项", Symbol.BIN)
-            Stat("已移入系统回收站", "0 项 · 模拟", Symbol.STACK)
+            Stat("已移入系统回收站", if (app.catalog.demo) "0 项 · 模拟" else "0 项 · 只读", Symbol.STACK)
             Heading("空间明细", Modifier.fillMaxWidth())
             Stat("全部待删除", "${pending.size} 项", Symbol.BIN)
-            Stat("待检查压缩演示", "${app.jobs.values.count { it.status == JobStatus.READY }} 项", Symbol.SHRINK) {
+            if (app.catalog.demo) Stat("待检查压缩演示", "${app.jobs.values.count { it.status == JobStatus.READY }} 项", Symbol.SHRINK) {
                 model.go(Page.Jobs)
             }
-            Note("预计空间按模拟队列累加。")
+            Note(if (app.catalog.demo) "预计空间按模拟队列累加。" else "预计空间仅计算大小已知的标记项。")
             Action("继续整理", {
                 if (session == null) model.start(Filter.ALL) else model.resume()
             }, Modifier.fillMaxWidth())

@@ -1,14 +1,23 @@
 package com.picsort.demo.navigation
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.picsort.demo.data.Catalog
+import com.picsort.demo.data.Gallery
 import com.picsort.demo.data.Samples
 import com.picsort.demo.domain.Filter
 import com.picsort.demo.domain.Media
 import com.picsort.demo.domain.ReviewState
 import com.picsort.demo.domain.Sort
+import com.picsort.demo.platform.GalleryAccess
+import com.picsort.demo.platform.galleryAccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class Appearance(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色") }
 
@@ -32,6 +41,10 @@ enum class JobStatus(val label: String) {
 data class DemoJob(val target: Page.Compare, val status: JobStatus)
 
 data class AppState(
+    val catalog: Catalog = Catalog(),
+    val access: GalleryAccess = GalleryAccess(false, false, false),
+    val loading: Boolean = false,
+    val galleryError: Boolean = false,
     val review: ReviewState = ReviewState(),
     val stack: List<Page> = listOf(Page.Home),
     val appearance: Appearance = Appearance.SYSTEM,
@@ -46,11 +59,72 @@ data class AppState(
     ),
 ) {
     val page get() = stack.last()
+
+    fun withCatalog(updated: Catalog, scopedAccess: GalleryAccess): AppState {
+        val existing = updated.byId.keys
+        val previous = review.session
+        val snapshot = previous?.let { session ->
+            val removed = session.ordered.filterNot(existing::contains).toSet()
+            val filtered = session.ordered.filter(existing::contains)
+            val oldIndex = session.ordered.indexOf(session.current)
+            val afterCurrent = session.ordered.drop(oldIndex + 1).firstOrNull { it in existing && it !in review.pending }
+            val beforeCurrent = session.ordered.take(oldIndex.coerceAtLeast(0))
+                .lastOrNull { it in existing && it !in review.pending }
+            session.copy(ordered = filtered, viewed = session.viewed - removed)
+                .focus(session.current?.takeIf(existing::contains) ?: afterCurrent ?: beforeCurrent)
+        }
+        val currentStack = stack.takeWhile { it !is Page.Preview || it.id in existing }
+        return copy(catalog = updated, access = scopedAccess, loading = false, galleryError = false,
+            review = review.copy(session = snapshot, pending = review.pending.filter(existing::contains)),
+            stack = currentStack.ifEmpty { listOf(Page.Home) })
+    }
 }
 
-class PicSortModel : ViewModel() {
+class PicSortModel(private val application: Application) : AndroidViewModel(application) {
     private val mutable = MutableStateFlow(AppState())
+    private val gallery = Gallery(application)
+    private var refreshJob: Job? = null
     val state = mutable.asStateFlow()
+
+    fun demo(enabled: Boolean) {
+        refreshJob?.cancel()
+        mutable.update { app ->
+            app.copy(catalog = if (enabled) Catalog(Samples.media, demo = true) else Catalog(),
+                review = ReviewState(), stack = listOf(Page.Home), loading = false, galleryError = false)
+        }
+        if (!enabled) refresh(invalidateAccess = true)
+    }
+
+    fun refresh(invalidateAccess: Boolean = false) {
+        val access = galleryAccess(application)
+        if (mutable.value.catalog.demo) {
+            mutable.update { it.copy(access = access) }
+            return
+        }
+        refreshJob?.cancel()
+        if (!access.granted) {
+            mutable.update { it.withCatalog(Catalog(), access) }
+            return
+        }
+        mutable.update { app ->
+            val visibilityChanged = invalidateAccess || app.access != access
+            app.copy(catalog = if (visibilityChanged) Catalog() else app.catalog, access = access,
+                loading = true, galleryError = false)
+        }
+        refreshJob = viewModelScope.launch {
+            try {
+                val catalog = gallery.read(access)
+                val latest = galleryAccess(application)
+                if (latest != access) {
+                    refresh(invalidateAccess = true)
+                } else mutable.update { it.withCatalog(catalog, latest) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: RuntimeException) {
+                mutable.update { it.withCatalog(Catalog(), galleryAccess(application)).copy(galleryError = true) }
+            }
+        }
+    }
 
     fun go(page: Page) = mutable.update { it.copy(stack = it.stack + page) }
     fun back() = mutable.update { if (it.stack.size > 1) it.copy(stack = it.stack.dropLast(1)) else it }
@@ -58,8 +132,9 @@ class PicSortModel : ViewModel() {
     fun resume() = mutable.update { it.copy(stack = listOf(Page.Home, Page.Review)) }
 
     fun start(filter: Filter, album: String? = null) = mutable.update { app ->
-        val media = Samples.media.filter { filter.accepts(it) && (album == null || it.album == album) }
-        val label = listOfNotNull(album, if (filter == Filter.ALL) "全部媒体" else filter.label).joinToString(" · ")
+        val media = app.catalog.media.filter { filter.accepts(it) && (album == null || it.album == album) }
+        val albumName = app.catalog.albums.firstOrNull { it.id == album }?.name
+        val label = listOfNotNull(albumName, if (filter == Filter.ALL) "全部媒体" else filter.label).joinToString(" · ")
         app.copy(
             review = app.review.start(label, app.sort.order(media).map(Media::id)),
             stack = if (app.page == Page.Albums) app.stack + Page.Review else listOf(Page.Home, Page.Review),
@@ -67,11 +142,12 @@ class PicSortModel : ViewModel() {
     }
 
     fun commit(before: ReviewState, after: ReviewState) =
-        mutable.update { if (it.review == before) it.copy(review = after) else it }
+        mutable.update { if (it.review == before && !it.loading) it.copy(review = after) else it }
 
     fun restore(ids: Set<String>) = mutable.update { it.copy(review = it.review.restore(ids)) }
     fun mark(id: String) = mutable.update { app ->
-        app.copy(review = app.review.mark(id), stack = app.stack.dropLast(1))
+        if (id !in app.catalog.byId || app.loading) app
+        else app.copy(review = app.review.mark(id), stack = app.stack.dropLast(1))
     }
 
     fun appearance(value: Appearance) = mutable.update { it.copy(appearance = value) }
@@ -87,10 +163,7 @@ class PicSortModel : ViewModel() {
     }
 
     fun compare(target: Page.Compare) = mutable.update {
-        it.copy(
-            jobs = it.jobs + (target.id to DemoJob(target, JobStatus.READY)),
-            stack = it.stack + target,
-        )
+        it.copy(jobs = it.jobs + (target.id to DemoJob(target, JobStatus.READY)), stack = it.stack + target)
     }
 
     fun finishCompare(target: Page.Compare, confirm: Boolean, mark: Boolean) = mutable.update { app ->

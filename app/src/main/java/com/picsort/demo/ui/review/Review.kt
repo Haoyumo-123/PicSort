@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.picsort.demo.data.Samples
 import com.picsort.demo.domain.*
 import com.picsort.demo.navigation.*
 import com.picsort.demo.platform.motionDuration
@@ -53,7 +52,7 @@ fun Review(app: AppState, model: PicSortModel) {
     val state = app.review
     val latest by rememberUpdatedState(state)
     val session = state.session ?: return
-    val media = Samples.byId[session.current]
+    val media = app.catalog.byId[session.current]
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -63,7 +62,7 @@ fun Review(app: AppState, model: PicSortModel) {
     var busy by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
-    val canAct = !busy && !dragging
+    val canAct = !busy && !dragging && !app.loading
 
     fun transition(target: ReviewState, type: Move, from: Float = 0f) {
         val before = latest
@@ -140,8 +139,8 @@ fun Review(app: AppState, model: PicSortModel) {
                     val poseTarget = motion?.target ?: dragTarget
                     val fraction = if (motion == null) abs(drag).coerceAtMost(1f) else frames.value
                     val edgeOffset = if (motion == null && dragTarget == state) drag * .22f else 0f
-                    Deck(state, poseTarget, motion?.type ?: Move.BROWSE, fraction, edgeOffset, deckHeight,
-                        dragEnabled = !busy, canTap = canAct, onDrag = { drag = it },
+                    Deck(app.catalog.byId, state, poseTarget, motion?.type ?: Move.BROWSE, fraction, edgeOffset, deckHeight,
+                        dragEnabled = !busy && !app.loading, canTap = canAct, onDrag = { drag = it },
                         onStart = { dragging = true }, onEnd = { step -> endSwipe(step) },
                         onPreview = { id -> model.go(Page.Preview(id)) })
                 }
@@ -152,7 +151,7 @@ fun Review(app: AppState, model: PicSortModel) {
                         Note("${media.date} · ${size(media.bytes)} · ${media.kind.label}" +
                             if (media.duration > 0) " · ${media.time}" else "", Modifier.padding(horizontal = 12.dp))
                         Note("当前位置 ${state.index + 1} / ${state.available.size}", Modifier.padding(top = 2.dp))
-                        TextButton(onClick = { model.go(Page.Compress(media.id)) }, enabled = canAct) {
+                        if (app.catalog.demo) TextButton(onClick = { model.go(Page.Compress(media.id)) }, enabled = canAct) {
                             Glyph(Symbol.SHRINK, if (canAct) tokens.green else tokens.muted, Modifier.size(19.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("压缩")
@@ -214,7 +213,7 @@ fun Review(app: AppState, model: PicSortModel) {
 
 @Composable
 private fun Deck(
-    state: ReviewState, target: ReviewState, type: Move, t: Float, edge: Float, height: Dp,
+    catalog: Map<String, Media>, state: ReviewState, target: ReviewState, type: Move, t: Float, edge: Float, height: Dp,
     dragEnabled: Boolean, canTap: Boolean, onDrag: (Float) -> Unit, onStart: () -> Unit,
     onEnd: (Int) -> Unit, onPreview: (String) -> Unit,
 ) {
@@ -229,7 +228,7 @@ private fun Deck(
     fun mix(a: Float, b: Float) = a + (b - a) * t
     val before = deckSlots(state)
     val after = deckSlots(target)
-    val ids = before.keys + after.keys
+    val ids = (before.keys + after.keys).filter(catalog::containsKey)
     val direction = if (target.session?.current == state.neighbor(-1)) -1 else 1
     BoxWithConstraints(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         val width = ((maxWidth - 32.dp) * .72f).coerceIn(100.dp, 430.dp)
@@ -249,7 +248,7 @@ private fun Deck(
                     else if (toSlot != null) pose(toSlot)
                     else pose((fromSlot ?: 0) - direction).copy(opacity = 0f)
                 val position = mix(from.position, to.position)
-                val item = Samples.byId.getValue(id)
+                val item = catalog.getValue(id)
                 val layer = if (type == Move.MARK && fromSlot == 0) 4f else 3f - abs(position)
                 val centered = fromSlot == 0 && toSlot == 0
                 Box(Modifier.zIndex(layer).size(width, frameHeight).graphicsLayer {
@@ -264,18 +263,18 @@ private fun Deck(
                     .border(2.dp, tokens.paper, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                     .padding(2.dp)) {
                     val previewMix = abs(position).coerceIn(0f, 1f)
-                    if (previewMix < 1f) Artwork(item.art, Modifier.fillMaxSize(), ContentScale.Fit)
-                    if (previewMix > 0f) Artwork(item.art, Modifier.fillMaxSize().graphicsLayer {
+                    if (previewMix < 1f) MediaArtwork(item, Modifier.fillMaxSize(), ContentScale.Fit)
+                    if (previewMix > 0f) MediaArtwork(item, Modifier.fillMaxSize().graphicsLayer {
                         alpha = previewMix * previewMix
                     }, ContentScale.Crop)
-                    if (centered && item.duration > 0) {
+                    if (centered && item.kind == Kind.VIDEO) {
                         PlayBadge(Modifier.align(Alignment.Center))
-                        DurationBadge(item, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                        if (item.duration > 0) DurationBadge(item, Modifier.align(Alignment.BottomEnd).padding(10.dp))
                     }
                 }
             }
         }
-        val current = state.session?.current?.let(Samples.byId::get)
+        val current = state.session?.current?.let(catalog::get)
         if (current != null) {
             Box(Modifier.zIndex(9f).size(width, frameHeight)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))

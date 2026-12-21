@@ -13,10 +13,10 @@ enum class Sort(val label: String) {
 
     fun order(media: List<Media>): List<Media> {
         val comparator = when (this) {
-            NEWEST -> compareByDescending<Media> { it.day }
-            OLDEST -> compareBy<Media> { it.day }
+            NEWEST -> compareByDescending<Media> { it.timestamp }
+            OLDEST -> compareBy<Media> { it.timestamp }
             LARGEST -> compareByDescending<Media> { it.bytes }
-            SMALLEST -> compareBy<Media> { it.bytes }
+            SMALLEST -> compareBy<Media> { it.bytes == null }.thenBy { it.bytes }
         }
         return media.sortedWith(comparator.thenBy { it.id })
     }
@@ -28,19 +28,24 @@ data class Media(
     val art: Int,
     val album: String,
     val day: Int,
-    val bytes: Long,
+    val bytes: Long?,
     val width: Int,
     val height: Int,
     val duration: Int = 0,
+    val uri: String? = null,
+    val albumLabel: String = album,
+    val mediaKind: Kind = if (duration == 0) Kind.PHOTO else Kind.VIDEO,
+    val timestamp: Long = day.toLong(),
+    val dateLabel: String = "2026年12月${day}日",
 ) {
-    val kind = if (duration == 0) Kind.PHOTO else Kind.VIDEO
-    val date = "2026年12月${day}日"
-    val dimensions = "$width × $height"
+    val kind = mediaKind
+    val date = dateLabel
+    val dimensions = if (width > 0 && height > 0) "$width × $height" else "尺寸未知"
     val time = clock(duration)
 }
 
 fun clock(seconds: Int) = "%02d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
-fun size(bytes: Long) = if (bytes < 1_000_000) {
+fun size(bytes: Long?) = if (bytes == null) "大小未知" else if (bytes < 1_000_000) {
     "%.0f KB".format(Locale.ROOT, bytes / 1000.0)
 } else {
     "%.1f MB".format(Locale.ROOT, bytes / 1_000_000.0)

@@ -19,7 +19,7 @@ import com.picsort.demo.ui.compression.*
 import com.picsort.demo.ui.theme.tokens
 
 @Composable
-fun SettingsPage(app: AppState, model: PicSortModel) {
+fun SettingsPage(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSettings: () -> Unit) {
     var dialog by remember { mutableStateOf("") }
     Column {
         TopBar("设置", model::back)
@@ -37,13 +37,14 @@ fun SettingsPage(app: AppState, model: PicSortModel) {
                 HorizontalDivider(color = tokens.line)
                 Setting("默认排序", app.sort.label, Symbol.SORT) { dialog = "默认排序" }
             }
-            Section("压缩设置") {
+            if (app.catalog.demo) Section("压缩设置") {
                 Setting("照片画质", app.photoPreset, Symbol.PHOTO) { dialog = "照片画质" }
                 HorizontalDivider(color = tokens.line)
                 Setting("视频画质", app.videoPreset, Symbol.VIDEO) { dialog = "视频画质" }
             }
             Section("数据与权限") {
-                Setting("相册访问权限", "模拟模式", Symbol.PHOTO) { dialog = "相册访问权限" }
+                Setting("相册访问权限", if (app.catalog.demo) "模拟模式" else if (app.access.partial) "部分访问"
+                    else if (app.access.granted) "已授权" else "未授权", Symbol.PHOTO) { dialog = "相册访问权限" }
                 HorizontalDivider(color = tokens.line)
                 Setting("应用缓存", "0 KB", Symbol.STACK) { dialog = "应用缓存" }
                 HorizontalDivider(color = tokens.line)
@@ -52,7 +53,7 @@ fun SettingsPage(app: AppState, model: PicSortModel) {
             Section("关于拾影") {
                 Setting("隐私说明", "", Symbol.INFO) { dialog = "隐私说明" }
                 HorizontalDivider(color = tokens.line)
-                Setting("版本", "1.0.0 · M1", Symbol.INFO)
+                Setting("版本", "1.0.0 · M2", Symbol.INFO)
             }
             Spacer(Modifier.height(5.dp))
         }
@@ -84,17 +85,24 @@ fun SettingsPage(app: AppState, model: PicSortModel) {
     } else if (dialog.isNotEmpty()) {
         val resetting = dialog == "重置整理记录"
         val explanation = when (dialog) {
-            "相册访问权限" -> "M1 原型使用内置模拟媒体，无需相册权限。"
+            "相册访问权限" -> if (app.catalog.demo) "模拟样片无需相册权限。" else "允许拾影只读浏览相册中已授权的照片和视频。"
             "应用缓存" -> "示例图随应用提供，当前没有媒体缓存可清理。"
             "重置整理记录" -> "清除本次模拟会话和待删除标记。"
-            else -> "拾影 M1 离线运行。示例媒体内置于应用，整理和压缩记录保存在本次运行内存中。"
+            else -> "拾影离线运行。相册媒体只在本机读取。整理标记保存在本次运行内存中。"
         }
         AlertDialog(onDismissRequest = { dialog = "" }, title = { Text(dialog) },
             text = { Text(explanation) },
-            confirmButton = { TextButton(onClick = { if (resetting) model.reset(); dialog = "" }) {
-                Text(if (resetting) "确认重置" else "关闭")
+            confirmButton = { TextButton(onClick = {
+                if (resetting) model.reset()
+                if (dialog == "相册访问权限" && !app.catalog.demo) requestAccess()
+                dialog = ""
+            }) {
+                Text(if (resetting) "确认重置" else if (dialog == "相册访问权限" && !app.catalog.demo) "选择授权" else "关闭")
             } },
-            dismissButton = { if (resetting) TextButton(onClick = { dialog = "" }) { Text("取消") } })
+            dismissButton = {
+                if (resetting) TextButton(onClick = { dialog = "" }) { Text("取消") }
+                if (dialog == "相册访问权限" && !app.catalog.demo) TextButton(onClick = { dialog = ""; openSettings() }) { Text("系统设置") }
+            })
     }
 }
 

@@ -32,6 +32,10 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun Preview(item: Media, app: AppState, model: PicSortModel) {
+    if (item.uri != null && item.kind == Kind.VIDEO) {
+        LocalVideo(item, app, model)
+        return
+    }
     var showInfo by rememberSaveable(item.id) { mutableStateOf(true) }
     var playing by remember(item.id) { mutableStateOf(false) }
     var mute by rememberSaveable(item.id) { mutableStateOf(false) }
@@ -79,7 +83,7 @@ fun Preview(item: Media, app: AppState, model: PicSortModel) {
                             offset = Offset.Zero
                         })
                     }.transformable(transform, canPan = { scale > 1f })
-                    Artwork(item.art, Modifier.fillMaxSize().then(interactions).graphicsLayer {
+                    MediaArtwork(item, Modifier.fillMaxSize().then(interactions).graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x
@@ -111,7 +115,7 @@ fun Preview(item: Media, app: AppState, model: PicSortModel) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Action("压缩", { playing = false; model.go(Page.Compress(item.id)) }, Modifier.weight(1f),
+            if (app.catalog.demo) Action("压缩", { playing = false; model.go(Page.Compress(item.id)) }, Modifier.weight(1f),
                 outlined = true, symbol = Symbol.SHRINK)
             Action(if (marked) "取消标记" else "标记删除", {
                 if (marked) model.restore(setOf(item.id)) else model.mark(item.id)

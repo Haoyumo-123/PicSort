@@ -1,11 +1,15 @@
 package com.picsort.demo
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,12 +18,16 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModelProvider
 import com.picsort.demo.data.Samples
 import com.picsort.demo.navigation.*
+import com.picsort.demo.platform.MediaChanges
+import com.picsort.demo.platform.galleryPermissions
 import com.picsort.demo.ui.compression.*
 import com.picsort.demo.ui.home.*
 import com.picsort.demo.ui.preview.Preview
@@ -30,9 +38,16 @@ import com.picsort.demo.ui.theme.tokens
 import com.picsort.demo.ui.trash.*
 
 class MainActivity : ComponentActivity() {
+    private lateinit var model: PicSortModel
+    private lateinit var changes: MediaChanges
+    private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        model.refresh(invalidateAccess = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val model = ViewModelProvider(this)[PicSortModel::class.java]
+        model = ViewModelProvider(this)[PicSortModel::class.java]
+        changes = MediaChanges(applicationContext) { model.refresh() }
         setContent {
             val app by model.state.collectAsState()
             val dark = when (app.appearance) {
@@ -54,21 +69,46 @@ class MainActivity : ComponentActivity() {
                         val preview = initialState is Page.Preview || targetState is Page.Preview
                         fadeIn(tween(if (preview) 280 else 140)) togetherWith fadeOut(tween(if (preview) 260 else 100))
                     }, label = "页面") { page ->
-                        when (page) {
-                            Page.Home -> Home(app, model)
+                        if (app.loading && app.catalog.media.isEmpty() && page !in listOf(Page.Home, Page.Settings)) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        } else when (page) {
+                            Page.Home -> Home(app, model, ::requestGallery, ::accessSettings)
                             Page.Albums -> Albums(app, model)
                             Page.Review -> Review(app, model)
                             Page.Pending -> Pending(app, model)
                             Page.Report -> Report(app, model)
-                            Page.Settings -> SettingsPage(app, model)
-                            Page.Jobs -> JobsPage(app, model)
-                            is Page.Preview -> PicSortTheme(true) { Preview(Samples.byId.getValue(page.id), app, model) }
-                            is Page.Compress -> Parameters(Samples.byId.getValue(page.id), app, model)
-                            is Page.Compare -> Compare(page, model)
+                            Page.Settings -> SettingsPage(app, model, ::requestGallery, ::accessSettings)
+                            Page.Jobs -> if (app.catalog.demo) JobsPage(app, model) else Unit
+                            is Page.Preview -> app.catalog.byId[page.id]?.let { media ->
+                                PicSortTheme(true) { Preview(media, app, model) }
+                            } ?: Unit
+                            is Page.Compress -> if (app.catalog.demo) Parameters(Samples.byId.getValue(page.id), app, model) else Unit
+                            is Page.Compare -> if (app.catalog.demo) Compare(page, model) else Unit
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        changes.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.refresh(invalidateAccess = model.state.value.access.partial)
+    }
+
+    override fun onStop() {
+        changes.stop()
+        super.onStop()
+    }
+
+    private fun requestGallery() = permissionRequest.launch(galleryPermissions())
+
+    private fun accessSettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 }

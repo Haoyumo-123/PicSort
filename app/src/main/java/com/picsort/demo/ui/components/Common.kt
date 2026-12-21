@@ -131,13 +131,18 @@ fun Segments(labels: List<String>, chosen: Int, onChoose: (Int) -> Unit, modifie
 
 @Composable
 fun Tile(title: String, detail: String, art: Int, modifier: Modifier = Modifier, video: Boolean = false,
-         duration: String? = null, action: () -> Unit) {
+         duration: String? = null, media: Media? = null, fallback: Boolean = true,
+         enabled: Boolean = true, action: () -> Unit) {
     Column(modifier.clip(PanelShape).background(tokens.paper)
         .border(1.dp, tokens.line.copy(alpha = .6f), PanelShape)
-        .clickable(role = Role.Button, onClick = action)) {
+        .clickable(enabled = enabled, role = Role.Button, onClick = action)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.64f)) {
-            Artwork(art, Modifier.fillMaxSize())
-            if (video) PlayBadge(Modifier.align(Alignment.Center))
+            if (media != null) MediaArtwork(media, Modifier.fillMaxSize())
+            else if (fallback) Artwork(art, Modifier.fillMaxSize())
+            else Box(Modifier.fillMaxSize().background(tokens.mat), contentAlignment = Alignment.Center) {
+                Glyph(if (video) Symbol.VIDEO else Symbol.PHOTO, tokens.muted)
+            }
+            if (video && enabled) PlayBadge(Modifier.align(Alignment.Center))
             if (duration != null) Text(duration, Modifier.align(Alignment.BottomEnd).padding(6.dp)
                 .background(Color.Black.copy(alpha = .6f), SmallShape).padding(horizontal = 4.dp),
                 color = Color.White, fontSize = 11.sp)

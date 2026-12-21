@@ -56,6 +56,15 @@ def capture(name):
 def passed(message):
     print("PASS " + message, flush=True)
 
+def enter_demo():
+    if not query("体验模拟样片", tree()):
+        dimensions = adb("shell", "wm", "size")
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", dimensions)[-1])
+        adb("shell", "input", "swipe", width//2, int(height*.86), width//2, int(height*.24), "400")
+        time.sleep(.4)
+    tap("体验模拟样片")
+
+
 def layout_checks():
     assert adb("shell", "getprop", "ro.build.version.sdk") == "36"
     font = adb("shell", "settings", "get", "system", "font_scale")
@@ -69,6 +78,7 @@ def layout_checks():
         adb("shell", "wm", "user-rotation", "lock", "0")
         adb("shell", "am", "force-stop", PACKAGE)
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        enter_demo()
         tap("开始整理")
         tap("下一张")
         assert_labels("当前位置 2 / 15", "上一张", "删除", "下一张")
@@ -118,6 +128,7 @@ def smoke_checks():
     assert adb("shell", "getprop", "ro.build.version.sdk") == "36"
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    enter_demo()
     assert_labels("拾影", "模拟媒体 · 共 15 项", "全部媒体", "待删除 0 项")
     capture("01_首页")
     tap("开始整理")
