@@ -1,5 +1,6 @@
 package com.picsort.demo.ui.trash
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.picsort.demo.domain.*
 import com.picsort.demo.navigation.*
+import com.picsort.demo.platform.TrashCoordinator
 import com.picsort.demo.ui.components.*
 import com.picsort.demo.ui.theme.tokens
 
@@ -35,10 +37,16 @@ fun Pending(app: AppState, model: PicSortModel) {
     var selection by remember { mutableStateOf(setOf<String>()) }
     var dialog by rememberSaveable { mutableStateOf("") }
     val shown = all.filter(filter::accepts).sortedByDescending(Media::timestamp)
+    val eligibleIds = if (selecting) selection else all.mapTo(mutableSetOf(), Media::id)
+    val batch = all.filter { it.id in eligibleIds }.take(TrashCoordinator.BATCH_LIMIT)
+    val batchBytes = batch.sumOf { it.bytes ?: 0L }
+    val batchPhotos = batch.count { it.kind == Kind.PHOTO }
+    val availableToAct = !app.saving && !app.trashBusy && !app.loading
+    BackHandler(enabled = app.trashBusy) {}
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("待删除", model::back) {
-            TextButton(onClick = { selecting = !selecting; selection = emptySet() }, enabled = all.isNotEmpty()) {
+        TopBar("待删除", { if (!app.trashBusy) model.back() }) {
+            TextButton(onClick = { selecting = !selecting; selection = emptySet() }, enabled = availableToAct && all.isNotEmpty()) {
                 Text(if (selecting) "完成" else "选择")
             }
         }
@@ -50,6 +58,9 @@ fun Pending(app: AppState, model: PicSortModel) {
                     Heading("${app.review.pending.size} 项待删除")
                     Note("预计释放 ${size(totalBytes)}")
                     if (hidden > 0) Note("$hidden 项当前不可访问 · 标记继续保留")
+                    val interrupted = !app.catalog.demo &&
+                        (app.trashHistory.latest?.count(TrashStatus.INTERRUPTED) ?: 0) > 0
+                    if (interrupted) Note("上次回收确认中断 · 可在此重新检查标记")
                     Note(if (app.catalog.demo) "模拟标记 · 原文件尚未删除" else "仅记录标记 · 相册只读")
                 }
             }
@@ -73,7 +84,7 @@ fun Pending(app: AppState, model: PicSortModel) {
                     val selected = item.id in selection
                     Box(Modifier.aspectRatio(.99f).clip(SmallShape)
                         .border(if (selected) 3.dp else 0.dp, if (selected) tokens.green else Color.Transparent, SmallShape)
-                        .clickable(onClickLabel = if (selecting) "选择 ${item.name}" else "预览 ${item.name}") {
+                        .clickable(enabled = availableToAct, onClickLabel = if (selecting) "选择 ${item.name}" else "预览 ${item.name}") {
                             if (selecting) selection = if (selected) selection - item.id else selection + item.id
                             else model.go(Page.Preview(item.id))
                         }) {
@@ -82,7 +93,7 @@ fun Pending(app: AppState, model: PicSortModel) {
                             if (selecting) Checkbox(selected, {
                                 selection = if (it) selection + item.id else selection - item.id
                             })
-                            else IconTap(Symbol.UNDO, "恢复 ${item.name}", { model.restore(setOf(item.id)) })
+                            else if (availableToAct) IconTap(Symbol.UNDO, "恢复 ${item.name}", { model.restore(setOf(item.id)) })
                         }
                         Text(size(item.bytes), Modifier.align(Alignment.BottomStart).padding(5.dp)
                             .background(tokens.paper.copy(alpha = .93f), SmallShape).padding(horizontal = 5.dp),
@@ -92,14 +103,18 @@ fun Pending(app: AppState, model: PicSortModel) {
                 }
             }
         }
-        Note(if (app.catalog.demo) "回收站流程演示" else "M3 只读模式", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+        Note(when {
+            app.trashBusy -> "正在等待系统确认或核验结果"
+            app.catalog.demo -> "回收站流程演示"
+            else -> "确认后由系统授权移入回收站"
+        }, Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(if (selecting) "恢复所选 (${selection.size})" else "全部恢复",
                 { dialog = "restore" }, Modifier.weight(1f), outlined = true,
-                enabled = !app.saving && if (selecting) selection.isNotEmpty() else app.review.pending.isNotEmpty())
+                enabled = availableToAct && if (selecting) selection.isNotEmpty() else app.review.pending.isNotEmpty())
             Action("移入回收站", { dialog = "trash" }, Modifier.weight(1f), danger = true,
-                enabled = app.catalog.demo && all.isNotEmpty(), symbol = Symbol.BIN)
+                enabled = availableToAct && batch.isNotEmpty(), symbol = Symbol.BIN)
         }
     }
 
@@ -117,9 +132,23 @@ fun Pending(app: AppState, model: PicSortModel) {
     )
     if (dialog == "trash") AlertDialog(
         onDismissRequest = { dialog = "" },
-        title = { Text("移入系统回收站 · 演示") },
-        text = { Text("照片 $photos 张、视频 ${all.size - photos} 个。彻底清除后预计释放 ${size(totalBytes)}。\n\n演示模式保留全部待删除标记。") },
-        confirmButton = { TextButton(onClick = { dialog = ""; model.go(Page.Report) }) { Text("查看整理结果") } },
+        title = { Text(if (app.catalog.demo) "移入系统回收站 · 演示" else "移入系统回收站？") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("本批照片 $batchPhotos 张、视频 ${batch.size - batchPhotos} 个。彻底清除后预计释放 ${size(batchBytes)}。")
+                if (batch.any { it.bytes == null }) Note("未知大小的文件未计入预计空间。")
+                if (app.catalog.demo) Note("演示模式保留全部待删除标记。")
+                else Note("系统将要求确认。回收站里的文件仍占用空间。")
+                if (eligibleIds.size > TrashCoordinator.BATCH_LIMIT || hidden > 0)
+                    Note("本批最多处理 ${TrashCoordinator.BATCH_LIMIT} 个可访问项目，其余标记继续保留。")
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            dialog = ""
+            if (app.catalog.demo) model.go(Page.Report) else model.requestTrash(eligibleIds)
+        }, enabled = batch.isNotEmpty() && availableToAct) {
+            Text(if (app.catalog.demo) "查看整理结果" else "继续系统确认")
+        } },
         dismissButton = { TextButton(onClick = { dialog = "" }) { Text("取消") } },
     )
 }
@@ -129,6 +158,10 @@ fun Report(app: AppState, model: PicSortModel) {
     val session = app.review.session
     val viewed = session?.viewed.orEmpty()
     val marked = viewed.count(app.review.pending::contains)
+    val moved = if (app.catalog.demo) 0 else viewed.count {
+        it !in app.review.pending && it in app.trashHistory.verifiedIds && it !in app.catalog.byId
+    }
+    val batch = if (app.catalog.demo) null else app.trashHistory.latest
     val pending = app.review.pending.mapNotNull(app.catalog.byId::get)
     val bytes = pending.sumOf { it.bytes ?: 0L }
     Column {
@@ -147,9 +180,24 @@ fun Report(app: AppState, model: PicSortModel) {
                 }
             }
             Heading("本次整理", Modifier.fillMaxWidth())
-            Stat("已查看未标记", "${viewed.size - marked} 项", Symbol.CHECK)
+            Stat("已查看未标记", "${viewed.size - marked - moved} 项", Symbol.CHECK)
             Stat("已查看待删除", "$marked 项", Symbol.BIN)
-            Stat("已移入系统回收站", if (app.catalog.demo) "0 项 · 模拟" else "0 项 · 只读", Symbol.STACK)
+            Stat("已核验移入系统回收站", if (app.catalog.demo) "0 项 · 模拟" else "$moved 项", Symbol.STACK)
+            if (batch != null) {
+                Heading("最近一批回收请求", Modifier.fillMaxWidth())
+                Stat("已核验移入", "${batch.verified.size} 项", Symbol.CHECK)
+                val cancelled = batch.count(TrashStatus.CANCELLED)
+                val interrupted = batch.count(TrashStatus.INTERRUPTED)
+                val changed = batch.count(TrashStatus.CHANGED)
+                val failed = batch.count(TrashStatus.FAILED)
+                val unverified = batch.count(TrashStatus.UNVERIFIED)
+                if (cancelled > 0) Stat("已取消 · 标记保留", "$cancelled 项", Symbol.UNDO)
+                if (interrupted > 0) Stat("确认中断 · 标记保留", "$interrupted 项", Symbol.INFO)
+                if (changed > 0) Stat("媒体身份变化 · 标记保留", "$changed 项", Symbol.INFO)
+                if (failed > 0) Stat("处理失败 · 标记保留", "$failed 项", Symbol.INFO)
+                if (unverified > 0) Stat("暂未核验 · 标记保留", "$unverified 项", Symbol.INFO)
+                Note("已核验项目仍在系统回收站内，所占空间须彻底清除后才会释放。")
+            }
             Heading("空间明细", Modifier.fillMaxWidth())
             Stat("全部待删除", "${pending.size} 项", Symbol.BIN)
             if (app.catalog.demo) Stat("待检查压缩演示", "${app.jobs.values.count { it.status == JobStatus.READY }} 项", Symbol.SHRINK) {

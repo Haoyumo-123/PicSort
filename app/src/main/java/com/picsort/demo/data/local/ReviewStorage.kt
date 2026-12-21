@@ -9,6 +9,10 @@ import com.picsort.demo.domain.Filter
 import com.picsort.demo.domain.ReviewState
 import com.picsort.demo.domain.Session
 import com.picsort.demo.domain.Sort
+import com.picsort.demo.domain.TrashBatch
+import com.picsort.demo.domain.TrashHistory
+import com.picsort.demo.domain.TrashItem
+import com.picsort.demo.domain.TrashStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Callable
@@ -16,8 +20,10 @@ import java.util.concurrent.Callable
 enum class ReviewScope { GALLERY, DEMO }
 
 class ReviewStorage(context: Context) {
-    private val database = Room.databaseBuilder(context, ReviewDatabase::class.java, "review.db").build()
+    private val database = Room.databaseBuilder(context, ReviewDatabase::class.java, "review.db")
+        .addMigrations(ReviewDatabase.MIGRATION_1_2).build()
     private val dao = database.review()
+    private val trash = database.trash()
 
     suspend fun load(): Map<ReviewScope, ReviewState> = withContext(Dispatchers.IO) {
         database.runInTransaction(Callable {
@@ -39,8 +45,9 @@ class ReviewStorage(context: Context) {
         })
     }
 
-    suspend fun save(scope: ReviewScope, before: ReviewState, after: ReviewState) = withContext(Dispatchers.IO) {
+    suspend fun save(scope: ReviewScope, before: ReviewState, after: ReviewState, clearTrash: Boolean = false) = withContext(Dispatchers.IO) {
         database.runInTransaction {
+            if (clearTrash) trash.clearHistory()
             val previous = before.session
             val session = after.session
             if (session == null) {
@@ -70,6 +77,39 @@ class ReviewStorage(context: Context) {
             }
         }
     }
+    suspend fun loadTrashHistory(): TrashHistory = withContext(Dispatchers.IO) {
+        database.runInTransaction(Callable {
+            trash.interruptWaitingItems()
+            trashHistory()
+        })
+    }
+
+    suspend fun beginTrash(batch: TrashBatch) = withContext(Dispatchers.IO) {
+        database.runInTransaction {
+            trash.insertBatch(TrashRows.BatchRow(batch.id, batch.startedAt))
+            trash.insertItems(batch.rows())
+        }
+    }
+
+    suspend fun finishTrash(batch: TrashBatch): TrashHistory = withContext(Dispatchers.IO) {
+        database.runInTransaction(Callable {
+            trash.updateItems(batch.rows())
+            batch.verified.forEach { dao.removeMark(ReviewScope.GALLERY.name, it.mediaId) }
+            trashHistory()
+        })
+    }
+
+    private fun trashHistory(): TrashHistory {
+        val latest = trash.latestBatch()?.let { batch ->
+            TrashBatch(batch.id, batch.startedAt, trash.items(batch.id).map {
+                TrashItem(it.mediaId, it.uri, it.bytes, enumValueOr(it.status, TrashStatus.UNVERIFIED))
+            })
+        }
+        return TrashHistory(latest, trash.verifiedIds().toSet())
+    }
+
+    private fun TrashBatch.rows() = items.map { TrashRows.ItemRow(id, it.mediaId, it.uri, it.bytes, it.status.name) }
+
 }
 
 internal inline fun <reified T : Enum<T>> enumValueOr(value: String?, fallback: T): T =

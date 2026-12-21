@@ -1,5 +1,6 @@
 package com.picsort.demo
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -26,7 +28,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.picsort.demo.data.Samples
 import com.picsort.demo.navigation.*
 import com.picsort.demo.platform.MediaChanges
@@ -39,6 +44,7 @@ import com.picsort.demo.ui.settings.SettingsPage
 import com.picsort.demo.ui.theme.PicSortTheme
 import com.picsort.demo.ui.theme.tokens
 import com.picsort.demo.ui.trash.*
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: PicSortModel
@@ -47,10 +53,28 @@ class MainActivity : ComponentActivity() {
         model.refresh(invalidateAccess = true)
     }
 
+    private val trashConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val launchFailed = result.data?.hasExtra(
+            ActivityResultContracts.StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION,
+        ) == true
+        model.receiveTrashResult(result.resultCode == Activity.RESULT_OK, launchFailed)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model = ViewModelProvider(this)[PicSortModel::class.java]
         changes = MediaChanges(applicationContext) { model.refresh() }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.trashRequests.collect { request ->
+                    try {
+                        trashConsent.launch(IntentSenderRequest.Builder(request).build())
+                    } catch (_: RuntimeException) {
+                        model.receiveTrashResult(approved = false, launchFailed = true)
+                    }
+                }
+            }
+        }
         setContent {
             val app by model.state.collectAsState()
             val dark = when (app.appearance) {

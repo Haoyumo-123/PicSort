@@ -10,13 +10,13 @@ android {
         applicationId = 'com.picsort.demo'
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
+        versionCode = 4
         javaCompileOptions {
             annotationProcessorOptions {
                 arguments = ['room.schemaLocation': "$projectDir/schemas".toString()]
             }
         }
-        versionName = '1.0.0-m3'
+        versionName = '1.0.0-m4'
     }
     buildFeatures {
         compose = true
