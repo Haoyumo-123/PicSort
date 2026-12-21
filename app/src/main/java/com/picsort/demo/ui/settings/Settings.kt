@@ -1,0 +1,121 @@
+package com.picsort.demo.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.picsort.demo.domain.Sort
+import com.picsort.demo.navigation.*
+import com.picsort.demo.ui.components.*
+import com.picsort.demo.ui.compression.*
+import com.picsort.demo.ui.theme.tokens
+
+@Composable
+fun SettingsPage(app: AppState, model: PicSortModel) {
+    var dialog by remember { mutableStateOf("") }
+    Column {
+        TopBar("设置", model::back)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Section("外观与交互") {
+                Setting("外观模式", app.appearance.label, Symbol.MOON) { dialog = "外观模式" }
+                HorizontalDivider(color = tokens.line)
+                Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(Symbol.PHOTO, tokens.muted)
+                    Text("触觉反馈", Modifier.weight(1f), color = tokens.ink)
+                    Switch(app.haptics, model::haptics)
+                }
+                HorizontalDivider(color = tokens.line)
+                Setting("默认排序", app.sort.label, Symbol.SORT) { dialog = "默认排序" }
+            }
+            Section("压缩设置") {
+                Setting("照片画质", app.photoPreset, Symbol.PHOTO) { dialog = "照片画质" }
+                HorizontalDivider(color = tokens.line)
+                Setting("视频画质", app.videoPreset, Symbol.VIDEO) { dialog = "视频画质" }
+            }
+            Section("数据与权限") {
+                Setting("相册访问权限", "模拟模式", Symbol.PHOTO) { dialog = "相册访问权限" }
+                HorizontalDivider(color = tokens.line)
+                Setting("应用缓存", "0 KB", Symbol.STACK) { dialog = "应用缓存" }
+                HorizontalDivider(color = tokens.line)
+                Setting("重置整理记录", "", Symbol.RETRY) { dialog = "重置整理记录" }
+            }
+            Section("关于拾影") {
+                Setting("隐私说明", "", Symbol.INFO) { dialog = "隐私说明" }
+                HorizontalDivider(color = tokens.line)
+                Setting("版本", "1.0.0 · M1", Symbol.INFO)
+            }
+            Spacer(Modifier.height(5.dp))
+        }
+    }
+    val choices = when (dialog) {
+        "外观模式" -> Appearance.entries.map(Appearance::label)
+        "默认排序" -> Sort.entries.map(Sort::label)
+        "照片画质" -> PhotoPresets.dropLast(1).map(Preset::title)
+        "视频画质" -> VideoPresets.dropLast(1).map(Preset::title)
+        else -> emptyList()
+    }
+    if (choices.isNotEmpty()) {
+        val action = dialog
+        AlertDialog(onDismissRequest = { dialog = "" }, title = { Text(dialog) },
+            text = {
+                Column {
+                    choices.forEachIndexed { i, choice ->
+                        TextButton(onClick = {
+                            when (action) {
+                                "外观模式" -> model.appearance(Appearance.entries[i])
+                                "默认排序" -> model.sort(Sort.entries[i])
+                                else -> model.preset(action == "照片画质", choice)
+                            }
+                            dialog = ""
+                        }, modifier = Modifier.fillMaxWidth()) { Text(choice) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { dialog = "" }) { Text("取消") } })
+    } else if (dialog.isNotEmpty()) {
+        val resetting = dialog == "重置整理记录"
+        val explanation = when (dialog) {
+            "相册访问权限" -> "M1 原型使用内置模拟媒体，无需相册权限。"
+            "应用缓存" -> "示例图随应用提供，当前没有媒体缓存可清理。"
+            "重置整理记录" -> "清除本次模拟会话和待删除标记。"
+            else -> "拾影 M1 离线运行。示例媒体内置于应用，整理和压缩记录保存在本次运行内存中。"
+        }
+        AlertDialog(onDismissRequest = { dialog = "" }, title = { Text(dialog) },
+            text = { Text(explanation) },
+            confirmButton = { TextButton(onClick = { if (resetting) model.reset(); dialog = "" }) {
+                Text(if (resetting) "确认重置" else "关闭")
+            } },
+            dismissButton = { if (resetting) TextButton(onClick = { dialog = "" }) { Text("取消") } })
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(PanelShape).background(tokens.paper)) {
+        Text(title, Modifier.fillMaxWidth().background(tokens.wash).padding(horizontal = 12.dp, vertical = 7.dp),
+            color = tokens.green, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+@Composable
+private fun Setting(title: String, value: String, symbol: Symbol, action: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .then(if (action != null) Modifier.clickable(onClick = action) else Modifier).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Glyph(symbol, tokens.muted)
+        Text(title, Modifier.weight(1f), color = tokens.ink)
+        Note(value)
+        if (action != null) Glyph(Symbol.RIGHT, tokens.muted, Modifier.size(17.dp))
+    }
+}
+

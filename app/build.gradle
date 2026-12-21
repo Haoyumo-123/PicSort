@@ -1,0 +1,32 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+}
+
+android {
+    namespace = 'com.picsort.demo'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'com.picsort.demo'
+        minSdk = 30
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0.0-m1'
+    }
+    buildFeatures {
+        compose = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation platform(libs.compose.bom)
+    implementation libs.compose.material3
+    implementation libs.compose.animation
+    implementation libs.activity.compose
+    implementation libs.lifecycle.viewmodel
+    testImplementation libs.junit
+}

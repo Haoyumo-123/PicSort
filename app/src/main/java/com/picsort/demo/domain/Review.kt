@@ -1,0 +1,109 @@
+package com.picsort.demo.domain
+
+import java.util.Locale
+
+enum class Kind(val label: String) { PHOTO("照片"), VIDEO("视频") }
+enum class Filter(val label: String) {
+    ALL("全部"), PHOTO("照片"), VIDEO("视频");
+
+    fun accepts(item: Media) = this == ALL || name == item.kind.name
+}
+enum class Sort(val label: String) {
+    NEWEST("最近拍摄"), OLDEST("最早拍摄"), LARGEST("文件从大到小"), SMALLEST("文件从小到大");
+
+    fun order(media: List<Media>): List<Media> {
+        val comparator = when (this) {
+            NEWEST -> compareByDescending<Media> { it.day }
+            OLDEST -> compareBy<Media> { it.day }
+            LARGEST -> compareByDescending<Media> { it.bytes }
+            SMALLEST -> compareBy<Media> { it.bytes }
+        }
+        return media.sortedWith(comparator.thenBy { it.id })
+    }
+}
+
+data class Media(
+    val id: String,
+    val name: String,
+    val art: Int,
+    val album: String,
+    val day: Int,
+    val bytes: Long,
+    val width: Int,
+    val height: Int,
+    val duration: Int = 0,
+) {
+    val kind = if (duration == 0) Kind.PHOTO else Kind.VIDEO
+    val date = "2026年12月${day}日"
+    val dimensions = "$width × $height"
+    val time = clock(duration)
+}
+
+fun clock(seconds: Int) = "%02d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
+fun size(bytes: Long) = if (bytes < 1_000_000) {
+    "%.0f KB".format(Locale.ROOT, bytes / 1000.0)
+} else {
+    "%.1f MB".format(Locale.ROOT, bytes / 1_000_000.0)
+}
+
+data class Session(
+    val label: String,
+    val ordered: List<String>,
+    val current: String? = null,
+    val viewed: Set<String> = emptySet(),
+) {
+    fun focus(id: String?) = copy(current = id, viewed = if (id == null) viewed else viewed + id)
+}
+
+data class ReviewState(
+    val session: Session? = null,
+    val pending: List<String> = emptyList(),
+) {
+    val available get() = session?.ordered.orEmpty().filterNot(pending.toSet()::contains)
+    val index get() = available.indexOf(session?.current)
+
+    fun start(label: String, ids: List<String>): ReviewState {
+        return copy(session = Session(label, ids).focus(ids.firstOrNull { it !in pending }))
+    }
+
+    fun neighbor(step: Int): String? =
+        if (index < 0) null else available.getOrNull(index + step)
+
+    fun navigate(step: Int): ReviewState {
+        val id = neighbor(step) ?: return this
+        return copy(session = session?.focus(id))
+    }
+
+    fun mark(id: String): ReviewState {
+        if (id in pending) return this
+        val updated = if (session?.current == id) {
+            session.focus(neighbor(1) ?: neighbor(-1))
+        } else session
+        return copy(session = updated, pending = pending + id)
+    }
+
+    fun restore(ids: Set<String>, focus: String? = null): ReviewState {
+        val currentSession = session
+        val restored = pending.filterNot(ids::contains)
+        val newFocus = when {
+            currentSession == null -> null
+            focus in currentSession.ordered && focus in ids -> focus
+            currentSession.current != null -> currentSession.current
+            else -> currentSession.ordered.firstOrNull { it !in restored }
+        }
+        return copy(pending = restored, session = currentSession?.focus(newFocus))
+    }
+
+    fun undo(): ReviewState {
+        val id = pending.lastOrNull() ?: return this
+        return restore(setOf(id), id)
+    }
+}
+
+fun swipeStep(fraction: Float, velocityPx: Float, velocityThreshold: Float): Int {
+    val sameDirection = fraction * velocityPx > 0
+    val passedThreshold = kotlin.math.abs(fraction) >= .22f
+    val fling = kotlin.math.abs(fraction) >= .035f && sameDirection &&
+        kotlin.math.abs(velocityPx) >= velocityThreshold
+    return if (passedThreshold || fling) if (fraction < 0f) 1 else -1 else 0
+}
