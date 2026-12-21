@@ -159,11 +159,15 @@ fun Report(app: AppState, model: PicSortModel) {
     val viewed = session?.viewed.orEmpty()
     val marked = viewed.count(app.review.pending::contains)
     val moved = if (app.catalog.demo) 0 else viewed.count {
-        it !in app.review.pending && it in app.trashHistory.verifiedIds && it !in app.catalog.byId
+        it !in app.review.pending && it in app.trashHistory.verifiedSizes && it !in app.catalog.byId
     }
     val batch = if (app.catalog.demo) null else app.trashHistory.latest
-    val pending = app.review.pending.mapNotNull(app.catalog.byId::get)
-    val bytes = pending.sumOf { it.bytes ?: 0L }
+    val estimates = estimateReportSpace(
+        markedSizes = app.review.pending.associateWith { app.catalog.byId[it]?.bytes },
+        history = if (app.catalog.demo) TrashHistory() else app.trashHistory,
+        viewed = viewed,
+        accessible = app.catalog.byId.keys,
+    )
     Column {
         TopBar("整理结果", model::back)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -175,8 +179,10 @@ fun Report(app: AppState, model: PicSortModel) {
             Note("共查看 ${viewed.size} 项" + if (app.catalog.demo) "模拟媒体" else "相册媒体")
             Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = tokens.wash) {
                 Column(Modifier.padding(16.dp)) {
-                    Note("预计释放空间 · 原件彻底清除后")
-                    Text(size(bytes), color = tokens.ink, fontSize = 32.sp)
+                    Note("预计释放空间 · 彻底清除后")
+                    Text(size(estimates.total.displayBytes), color = tokens.ink, fontSize = 32.sp)
+                    if (estimates.total.unknownItems > 0 && estimates.total.displayBytes != null)
+                        Note("另有 ${estimates.total.unknownItems} 项大小未知")
                 }
             }
             Heading("本次整理", Modifier.fillMaxWidth())
@@ -196,14 +202,18 @@ fun Report(app: AppState, model: PicSortModel) {
                 if (changed > 0) Stat("媒体身份变化 · 标记保留", "$changed 项", Symbol.INFO)
                 if (failed > 0) Stat("处理失败 · 标记保留", "$failed 项", Symbol.INFO)
                 if (unverified > 0) Stat("暂未核验 · 标记保留", "$unverified 项", Symbol.INFO)
-                Note("已核验项目仍在系统回收站内，所占空间须彻底清除后才会释放。")
+                Note("回收站中的文件须彻底清除后才会释放空间。")
             }
             Heading("空间明细", Modifier.fillMaxWidth())
-            Stat("全部待删除", "${pending.size} 项", Symbol.BIN)
+            Stat("待删除标记 · ${estimates.marked.totalItems} 项", size(estimates.marked.displayBytes), Symbol.BIN)
+            if (!app.catalog.demo) {
+                Stat("已核验回收 · ${estimates.recycled.totalItems} 项", size(estimates.recycled.displayBytes), Symbol.STACK)
+            }
             if (app.catalog.demo) Stat("待检查压缩演示", "${app.jobs.values.count { it.status == JobStatus.READY }} 项", Symbol.SHRINK) {
                 model.go(Page.Jobs)
             }
-            Note(if (app.catalog.demo) "预计空间按模拟队列累加。" else "预计空间仅计算大小已知的标记项。")
+            Note(if (app.catalog.demo) "预计空间按模拟队列累加。" else
+                "回收部分使用本次整理和最近一批的核验记录估算。实际释放空间以系统为准。")
             Action("继续整理", {
                 if (session == null) model.start(Filter.ALL) else model.resume()
             }, Modifier.fillMaxWidth())

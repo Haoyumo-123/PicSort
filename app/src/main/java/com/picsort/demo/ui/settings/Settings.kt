@@ -53,7 +53,7 @@ fun SettingsPage(app: AppState, model: PicSortModel, requestAccess: () -> Unit, 
             Section("关于拾影") {
                 Setting("隐私说明", "", Symbol.INFO) { dialog = "隐私说明" }
                 HorizontalDivider(color = tokens.line)
-                Setting("版本", "1.0.0 · M4", Symbol.INFO)
+                Setting("版本", "1.0.1 · M4", Symbol.INFO)
             }
             Spacer(Modifier.height(5.dp))
         }

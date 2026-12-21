@@ -6,6 +6,7 @@ import androidx.room.Query;
 import androidx.room.Update;
 import com.picsort.demo.data.local.TrashRows.BatchRow;
 import com.picsort.demo.data.local.TrashRows.ItemRow;
+import com.picsort.demo.data.local.TrashRows.VerifiedSize;
 import java.util.List;
 
 @Dao
@@ -25,8 +26,10 @@ public interface TrashDao {
     @Query("SELECT * FROM trash_item WHERE batchId = :batchId")
     List<ItemRow> items(String batchId);
 
-    @Query("SELECT DISTINCT mediaId FROM trash_item WHERE status = 'VERIFIED'")
-    List<String> verifiedIds();
+    @Query("SELECT item.mediaId, item.bytes FROM trash_item AS item " +
+            "JOIN trash_batch AS batch ON item.batchId = batch.id WHERE item.status = 'VERIFIED' " +
+            "ORDER BY batch.startedAt DESC, batch.rowid DESC")
+    List<VerifiedSize> verifiedSizes();
 
     @Query("DELETE FROM trash_batch")
     void clearHistory();

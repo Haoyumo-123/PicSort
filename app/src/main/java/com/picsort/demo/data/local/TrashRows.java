@@ -8,6 +8,16 @@ import androidx.room.PrimaryKey;
 public final class TrashRows {
     private TrashRows() {}
 
+    public static class VerifiedSize {
+        @NonNull public final String mediaId;
+        public final Long bytes;
+
+        public VerifiedSize(@NonNull String mediaId, Long bytes) {
+            this.mediaId = mediaId;
+            this.bytes = bytes;
+        }
+    }
+
     @Entity(tableName = "trash_batch")
     public static class BatchRow {
         @PrimaryKey @NonNull public final String id;

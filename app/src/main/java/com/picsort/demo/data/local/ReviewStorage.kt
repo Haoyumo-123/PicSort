@@ -105,7 +105,7 @@ class ReviewStorage(context: Context) {
                 TrashItem(it.mediaId, it.uri, it.bytes, enumValueOr(it.status, TrashStatus.UNVERIFIED))
             })
         }
-        return TrashHistory(latest, trash.verifiedIds().toSet())
+        return TrashHistory(latest, trash.verifiedSizes().distinctBy { it.mediaId }.associate { it.mediaId to it.bytes })
     }
 
     private fun TrashBatch.rows() = items.map { TrashRows.ItemRow(id, it.mediaId, it.uri, it.bytes, it.status.name) }
