@@ -142,6 +142,6 @@ fun LocalVideo(item: Media, app: AppState, model: PicSortModel) {
                 model.mark(item.id)
             }
         }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            outlined = true, danger = !marked, symbol = if (marked) Symbol.UNDO else Symbol.BIN)
+            outlined = true, danger = !marked, enabled = !app.saving, symbol = if (marked) Symbol.UNDO else Symbol.BIN)
     }
 }

@@ -18,7 +18,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +90,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                if (app.storageReady && app.storageError) AlertDialog(
+                    onDismissRequest = model::clearStorageError,
+                    title = { Text("保存未完成") },
+                    text = { Text("请稍后重试。此前保存的整理记录仍可查看。") },
+                    confirmButton = { TextButton(onClick = model::clearStorageError) { Text("关闭") } },
+                )
+                if (app.newSession != null) AlertDialog(
+                    onDismissRequest = model::cancelNewSession,
+                    title = { Text("新建整理？") },
+                    text = { Text("新会话会替换当前整理进度。待删除标记继续保留。") },
+                    confirmButton = { TextButton(onClick = model::confirmNewSession) { Text("新建整理") } },
+                    dismissButton = { TextButton(onClick = model::cancelNewSession) { Text("取消") } },
+                )
             }
         }
     }

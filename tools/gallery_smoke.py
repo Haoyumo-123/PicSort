@@ -140,7 +140,7 @@ def smoke_checks():
     tap("标记删除")
     check("没有可整理的媒体", "待删除 1 项")
     tap("待删除 1 项")
-    check("1 项待删除", "M2 只读模式")
+    check("1 项待删除", "M3 只读模式")
     nodes_in_pending = check("移入回收站")
     assert not any(node.get("clickable") == "true" and node.get("enabled") == "true" and
                    match(node, "移入回收站") for node in nodes_in_pending)

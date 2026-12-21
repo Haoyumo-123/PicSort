@@ -119,7 +119,7 @@ fun Preview(item: Media, app: AppState, model: PicSortModel) {
                 outlined = true, symbol = Symbol.SHRINK)
             Action(if (marked) "取消标记" else "标记删除", {
                 if (marked) model.restore(setOf(item.id)) else model.mark(item.id)
-            }, Modifier.weight(1f), outlined = true, danger = !marked,
+            }, Modifier.weight(1f), outlined = true, danger = !marked, enabled = !app.saving,
                 symbol = if (marked) Symbol.UNDO else Symbol.BIN)
         }
     }

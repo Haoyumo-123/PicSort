@@ -26,10 +26,10 @@ fun MediaArtwork(item: Media, modifier: Modifier = Modifier, scale: ContentScale
         return
     }
     val context = LocalContext.current
-    val request = remember(uri, item.kind, item.timestamp) {
+    val request = remember(item.id, uri, item.kind, item.timestamp) {
         ImageRequest.Builder(context).data(uri.toUri())
             .diskCachePolicy(CachePolicy.DISABLED)
-            .memoryCacheKey("$uri:${item.timestamp}")
+            .memoryCacheKey("${item.id}:${item.timestamp}")
             .apply { if (item.kind == Kind.VIDEO) videoFrameMillis(0) }.build()
     }
     SubcomposeAsyncImage(request, null, modifier, contentScale = scale,

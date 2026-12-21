@@ -30,13 +30,23 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
     val catalog = app.catalog
     val photos = catalog.media.filter { it.kind == Kind.PHOTO }
     val videos = catalog.media.filter { it.kind == Kind.VIDEO }
-    val cover = catalog.byId[session?.current] ?: catalog.media.firstOrNull()
+    val cover = catalog.byId[app.review.currentId] ?: catalog.media.firstOrNull()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 65.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.brand), null, Modifier.size(58.dp))
             Text("拾影", Modifier.weight(1f), color = tokens.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             IconTap(Symbol.SETTINGS, "设置", { model.go(Page.Settings) }, tokens.muted)
+        }
+        if (!app.storageReady) {
+            if (app.storageError) {
+                Heading("暂时无法载入整理记录")
+                Action("重新载入", model::loadStorage, Modifier.fillMaxWidth())
+            } else {
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                Note("正在载入整理记录")
+            }
+            return@Column
         }
         if (!catalog.demo && !app.access.granted) {
             Surface(shape = PanelShape, color = tokens.wash) {
@@ -47,6 +57,9 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
                     Action("在系统设置管理权限", openSettings, Modifier.fillMaxWidth(), outlined = true)
                 }
             }
+            if (app.review.pending.isNotEmpty()) HomeRow("待删除 ${app.review.pending.size} 项", "已保存 · 重新授权后可浏览", {
+                model.go(Page.Pending)
+            }, danger = true) { Glyph(Symbol.BIN, tokens.redInk, Modifier.size(30.dp)) }
             Action("体验模拟样片", { model.demo(true) }, Modifier.fillMaxWidth(), outlined = true)
             return@Column
         }
@@ -84,7 +97,10 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
                         }
                         Action(if (session == null) "开始整理" else "继续整理", {
                             if (session == null) model.start(Filter.ALL) else model.resume()
-                        }, Modifier.fillMaxWidth())
+                        }, Modifier.fillMaxWidth(), enabled = !app.saving)
+                        if (session != null) TextButton(
+                            onClick = { model.start(Filter.ALL, new = true) }, enabled = !app.saving,
+                        ) { Text("新建整理") }
                     }
                     cover?.let { MediaArtwork(it, Modifier.weight(.59f).aspectRatio(.86f).clip(PanelShape)) }
                 }
@@ -119,7 +135,7 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val bytes = app.review.pending.sumOf { catalog.byId[it]?.bytes ?: 0L }
-            HomeRow("待删除 ${app.review.pending.size} 项", if (catalog.demo) "预计释放 ${size(bytes)}" else "仅本次会话标记", {
+            HomeRow("待删除 ${app.review.pending.size} 项", if (catalog.demo) "预计释放 ${size(bytes)}" else "标记已保存在本机", {
                 model.go(Page.Pending)
             }, danger = true) { Glyph(Symbol.BIN, tokens.redInk, Modifier.size(30.dp)) }
             if (catalog.demo) HomeRow("压缩任务", "查看模拟任务", { model.go(Page.Jobs) }) {

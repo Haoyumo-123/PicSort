@@ -40,20 +40,21 @@ class Gallery(private val context: Context) {
         if (!access.granted) return@withContext Catalog()
         val media = mutableListOf<Media>()
         for (volume in MediaStore.getExternalVolumeNames(context).sorted()) {
+            val version = MediaStore.getVersion(context, volume)
             if (access.photos || access.selected) {
-                readKind(volume, MediaStore.Images.Media.getContentUri(volume), Kind.PHOTO, media)
+                readKind(volume, version, MediaStore.Images.Media.getContentUri(volume), Kind.PHOTO, media)
             }
             if (access.videos || access.selected) {
-                readKind(volume, MediaStore.Video.Media.getContentUri(volume), Kind.VIDEO, media)
+                readKind(volume, version, MediaStore.Video.Media.getContentUri(volume), Kind.VIDEO, media)
             }
         }
         Catalog(media)
     }
 
-    private suspend fun readKind(volume: String, collection: Uri, kind: Kind, out: MutableList<Media>) {
+    private suspend fun readKind(volume: String, version: String, collection: Uri, kind: Kind, out: MutableList<Media>) {
         var after = -1L
         val projection = arrayOf("_id", "_display_name", "_size", "width", "height", "datetaken", "date_modified",
-            "bucket_id", "bucket_display_name", "orientation") +
+            "bucket_id", "bucket_display_name", "orientation", "generation_added", "date_added") +
             if (kind == Kind.VIDEO) arrayOf("duration") else emptyArray()
         val dateFormat = SimpleDateFormat("yyyy年M月d日", Locale.SIMPLIFIED_CHINESE)
         while (true) {
@@ -87,7 +88,9 @@ class Gallery(private val context: Context) {
                                 val bucket = cursor.getString(idx.getValue("bucket_id")) ?: "unknown"
                                 val bucketName = cursor.getString(idx.getValue("bucket_display_name")) ?: "其他"
                                 val item = Media(
-                                    id = uri, name = cursor.getString(idx.getValue("_display_name")) ?: "未命名媒体",
+                                     id = stableMediaId(uri, version, cursor.getLong(idx.getValue("generation_added")),
+                                        cursor.getLong(idx.getValue("date_added"))),
+                                    name = cursor.getString(idx.getValue("_display_name")) ?: "未命名媒体",
                                     art = 0, album = "$volume:$bucket", day = 0,
                                     bytes = cursor.number(idx.getValue("_size")),
                                     width = if (rotated) h else w, height = if (rotated) w else h,
@@ -115,3 +118,6 @@ class Gallery(private val context: Context) {
 
     private fun Cursor.number(index: Int): Long? = if (isNull(index)) null else getLong(index).takeIf { it > 0L }
 }
+
+internal fun stableMediaId(uri: String, version: String, generationAdded: Long, dateAdded: Long): String =
+    "$uri#${version.length}:$version:$generationAdded:$dateAdded"

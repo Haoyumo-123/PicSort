@@ -27,6 +27,7 @@ import com.picsort.demo.ui.theme.tokens
 @Composable
 fun Pending(app: AppState, model: PicSortModel) {
     val all = app.review.pending.mapNotNull(app.catalog.byId::get)
+    val hidden = app.review.pending.size - all.size
     val totalBytes = all.sumOf { it.bytes ?: 0L }
     val photos = all.count { it.kind == Kind.PHOTO }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
@@ -46,8 +47,9 @@ fun Pending(app: AppState, model: PicSortModel) {
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(4.dp, 60.dp).background(tokens.red, CircleShape))
                 Column {
-                    Heading("${all.size} 项待删除")
+                    Heading("${app.review.pending.size} 项待删除")
                     Note("预计释放 ${size(totalBytes)}")
+                    if (hidden > 0) Note("$hidden 项当前不可访问 · 标记继续保留")
                     Note(if (app.catalog.demo) "模拟标记 · 原文件尚未删除" else "仅记录标记 · 相册只读")
                 }
             }
@@ -59,7 +61,7 @@ fun Pending(app: AppState, model: PicSortModel) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Glyph(Symbol.BIN, tokens.muted, Modifier.size(38.dp))
                     Spacer(Modifier.height(14.dp))
-                    Heading(if (all.isEmpty()) "暂无待删除媒体" else "此分类暂无标记")
+                    Heading(if (all.isEmpty() && hidden > 0) "当前没有可访问的标记媒体" else if (all.isEmpty()) "暂无待删除媒体" else "此分类暂无标记")
                     Note("在整理页点按删除后，可在这里恢复标记")
                 }
             }
@@ -90,12 +92,12 @@ fun Pending(app: AppState, model: PicSortModel) {
                 }
             }
         }
-        Note(if (app.catalog.demo) "回收站流程演示" else "M2 只读模式", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+        Note(if (app.catalog.demo) "回收站流程演示" else "M3 只读模式", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(if (selecting) "恢复所选 (${selection.size})" else "全部恢复",
                 { dialog = "restore" }, Modifier.weight(1f), outlined = true,
-                enabled = if (selecting) selection.isNotEmpty() else all.isNotEmpty())
+                enabled = !app.saving && if (selecting) selection.isNotEmpty() else app.review.pending.isNotEmpty())
             Action("移入回收站", { dialog = "trash" }, Modifier.weight(1f), danger = true,
                 enabled = app.catalog.demo && all.isNotEmpty(), symbol = Symbol.BIN)
         }
@@ -104,9 +106,9 @@ fun Pending(app: AppState, model: PicSortModel) {
     if (dialog == "restore") AlertDialog(
         onDismissRequest = { dialog = "" },
         title = { Text(if (selecting) "恢复所选标记？" else "恢复全部标记？") },
-        text = { Text("媒体会重新出现在原排序位置。") },
+        text = { Text(if (!selecting && hidden > 0) "同时清除当前不可访问的媒体标记。" else "可访问媒体会重新出现在原排序位置。") },
         confirmButton = { TextButton(onClick = {
-            model.restore(if (selecting) selection else all.map(Media::id).toSet())
+            model.restore(if (selecting) selection.intersect(all.map(Media::id).toSet()) else app.review.pending.toSet())
             selection = emptySet()
             selecting = false
             dialog = ""

@@ -56,6 +56,9 @@ data class Session(
     val ordered: List<String>,
     val current: String? = null,
     val viewed: Set<String> = emptySet(),
+    val filter: Filter = Filter.ALL,
+    val sort: Sort = Sort.NEWEST,
+    val album: String? = null,
 ) {
     fun focus(id: String?) = copy(current = id, viewed = if (id == null) viewed else viewed + id)
 }
@@ -63,12 +66,33 @@ data class Session(
 data class ReviewState(
     val session: Session? = null,
     val pending: List<String> = emptyList(),
+    val unavailable: Set<String> = emptySet(),
 ) {
-    val available get() = session?.ordered.orEmpty().filterNot(pending.toSet()::contains)
-    val index get() = available.indexOf(session?.current)
+    val available get(): List<String> {
+        val marked = pending.toSet()
+        return session?.ordered.orEmpty().filter { it !in unavailable && it !in marked }
+    }
+    val currentId get() = session?.current?.takeUnless { it in unavailable }
+    val index get() = available.indexOf(currentId)
+    val canUndo get() = pending.any { it !in unavailable }
 
-    fun start(label: String, ids: List<String>): ReviewState {
-        return copy(session = Session(label, ids).focus(ids.firstOrNull { it !in pending }))
+    fun start(label: String, ids: List<String>, filter: Filter = Filter.ALL,
+              sort: Sort = Sort.NEWEST, album: String? = null): ReviewState {
+        return copy(session = Session(label, ids, filter = filter, sort = sort, album = album)
+            .focus(ids.firstOrNull { it !in pending }))
+    }
+
+    fun project(visible: Set<String>): ReviewState {
+        val currentSession = session
+        val hidden = (currentSession?.ordered.orEmpty() + pending).filterNot(visible::contains).toSet()
+        if (currentSession == null || currentSession.current in visible) return copy(unavailable = hidden)
+        val marked = pending.toSet()
+        val oldIndex = currentSession.ordered.indexOf(currentSession.current)
+        val after = currentSession.ordered.drop(oldIndex + 1).firstOrNull { it in visible && it !in marked }
+        val before = currentSession.ordered.take(oldIndex.coerceAtLeast(0)).lastOrNull { it in visible && it !in marked }
+        val fallback = after ?: before
+        return copy(session = if (fallback == null) currentSession else currentSession.focus(fallback),
+            unavailable = hidden)
     }
 
     fun neighbor(step: Int): String? =
@@ -80,7 +104,7 @@ data class ReviewState(
     }
 
     fun mark(id: String): ReviewState {
-        if (id in pending) return this
+        if (id in pending || id in unavailable) return this
         val updated = if (session?.current == id) {
             session.focus(neighbor(1) ?: neighbor(-1))
         } else session
@@ -92,15 +116,15 @@ data class ReviewState(
         val restored = pending.filterNot(ids::contains)
         val newFocus = when {
             currentSession == null -> null
-            focus in currentSession.ordered && focus in ids -> focus
-            currentSession.current != null -> currentSession.current
-            else -> currentSession.ordered.firstOrNull { it !in restored }
+            focus in currentSession.ordered && focus in ids && focus !in unavailable -> focus
+            currentSession.current != null && currentSession.current !in unavailable -> currentSession.current
+            else -> currentSession.ordered.firstOrNull { it !in restored && it !in unavailable } ?: currentSession.current
         }
         return copy(pending = restored, session = currentSession?.focus(newFocus))
     }
 
     fun undo(): ReviewState {
-        val id = pending.lastOrNull() ?: return this
+        val id = pending.lastOrNull { it !in unavailable } ?: return this
         return restore(setOf(id), id)
     }
 }

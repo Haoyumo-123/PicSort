@@ -53,7 +53,7 @@ fun SettingsPage(app: AppState, model: PicSortModel, requestAccess: () -> Unit, 
             Section("关于拾影") {
                 Setting("隐私说明", "", Symbol.INFO) { dialog = "隐私说明" }
                 HorizontalDivider(color = tokens.line)
-                Setting("版本", "1.0.0 · M2", Symbol.INFO)
+                Setting("版本", "1.0.0 · M3", Symbol.INFO)
             }
             Spacer(Modifier.height(5.dp))
         }
@@ -87,8 +87,8 @@ fun SettingsPage(app: AppState, model: PicSortModel, requestAccess: () -> Unit, 
         val explanation = when (dialog) {
             "相册访问权限" -> if (app.catalog.demo) "模拟样片无需相册权限。" else "允许拾影只读浏览相册中已授权的照片和视频。"
             "应用缓存" -> "示例图随应用提供，当前没有媒体缓存可清理。"
-            "重置整理记录" -> "清除本次模拟会话和待删除标记。"
-            else -> "拾影离线运行。相册媒体只在本机读取。整理标记保存在本次运行内存中。"
+            "重置整理记录" -> "清除当前模式下保存的整理进度和待删除标记。"
+            else -> "拾影离线运行。相册媒体只在本机读取，整理标记与偏好保存在本机。"
         }
         AlertDialog(onDismissRequest = { dialog = "" }, title = { Text(dialog) },
             text = { Text(explanation) },

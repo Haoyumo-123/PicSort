@@ -52,7 +52,7 @@ fun Review(app: AppState, model: PicSortModel) {
     val state = app.review
     val latest by rememberUpdatedState(state)
     val session = state.session ?: return
-    val media = app.catalog.byId[session.current]
+    val media = app.catalog.byId[state.currentId]
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -62,7 +62,7 @@ fun Review(app: AppState, model: PicSortModel) {
     var busy by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
-    val canAct = !busy && !dragging && !app.loading
+    val canAct = !busy && !dragging && !app.loading && !app.saving
 
     fun transition(target: ReviewState, type: Move, from: Float = 0f) {
         val before = latest
@@ -130,7 +130,7 @@ fun Review(app: AppState, model: PicSortModel) {
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Glyph(Symbol.STACK, tokens.muted, Modifier.size(42.dp))
                         Spacer(Modifier.height(12.dp))
-                        Heading("没有可整理的媒体")
+                        Heading(if (session.ordered.any(state.unavailable::contains)) "部分媒体当前不可访问" else "没有可整理的媒体")
                         Note(if (state.pending.isEmpty()) "请选择其他媒体分类" else "可在待删除列表恢复标记")
                     }
                 } else {
@@ -140,7 +140,7 @@ fun Review(app: AppState, model: PicSortModel) {
                     val fraction = if (motion == null) abs(drag).coerceAtMost(1f) else frames.value
                     val edgeOffset = if (motion == null && dragTarget == state) drag * .22f else 0f
                     Deck(app.catalog.byId, state, poseTarget, motion?.type ?: Move.BROWSE, fraction, edgeOffset, deckHeight,
-                        dragEnabled = !busy && !app.loading, canTap = canAct, onDrag = { drag = it },
+                        dragEnabled = !busy && !app.loading && !app.saving, canTap = canAct, onDrag = { drag = it },
                         onStart = { dragging = true }, onEnd = { step -> endSwipe(step) },
                         onPreview = { id -> model.go(Page.Preview(id)) })
                 }
@@ -171,7 +171,7 @@ fun Review(app: AppState, model: PicSortModel) {
                     }
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (state.pending.isNotEmpty()) TextButton(
+                        if (state.canUndo) TextButton(
                             onClick = { transition(state.undo(), Move.UNDO) }, enabled = canAct
                         ) {
                             Glyph(Symbol.UNDO, tokens.muted, Modifier.size(20.dp))
@@ -229,7 +229,7 @@ private fun Deck(
     val before = deckSlots(state)
     val after = deckSlots(target)
     val ids = (before.keys + after.keys).filter(catalog::containsKey)
-    val direction = if (target.session?.current == state.neighbor(-1)) -1 else 1
+    val direction = if (target.currentId == state.neighbor(-1)) -1 else 1
     BoxWithConstraints(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         val width = ((maxWidth - 32.dp) * .72f).coerceIn(100.dp, 430.dp)
         val frameHeight = (height - 14.dp).coerceAtMost(width * 1.38f)
@@ -274,7 +274,7 @@ private fun Deck(
                 }
             }
         }
-        val current = state.session?.current?.let(catalog::get)
+        val current = state.currentId?.let(catalog::get)
         if (current != null) {
             Box(Modifier.zIndex(9f).size(width, frameHeight)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))

@@ -1,6 +1,7 @@
 package com.picsort.demo
 
 import com.picsort.demo.data.Catalog
+import com.picsort.demo.data.stableMediaId
 import com.picsort.demo.domain.Media
 import com.picsort.demo.domain.ReviewState
 import com.picsort.demo.navigation.AppState
@@ -38,14 +39,33 @@ class GalleryStateTest {
         val result = original.withCatalog(Catalog(listOf(item("a"), item("c"))), partial)
         assertEquals(Page.Review, result.page)
         assertEquals("c", result.review.session?.current)
-        assertEquals(setOf("a", "c"), result.review.session?.viewed)
+        assertEquals(setOf("a", "b", "c"), result.review.session?.viewed)
+        assertEquals(listOf("a", "b", "c"), result.review.session?.ordered)
     }
 
-    @Test fun revokedItemsDoNotRemainInActiveReviewOrPendingList() {
+    @Test fun revokedItemsAreHiddenAndTheirSavedRecordsRemain() {
         val review = ReviewState().start("相册", listOf("a", "b")).mark("a")
         val result = AppState(review = review).withCatalog(Catalog(), GalleryAccess(false, false, false))
         assertTrue(result.review.available.isEmpty())
-        assertTrue(result.review.pending.isEmpty())
-        assertNull(result.review.session?.current)
+        assertEquals(listOf("a"), result.review.pending)
+        assertEquals("b", result.review.session?.current)
+        assertNull(result.review.currentId)
+        assertFalse(result.review.canUndo)
+        val regranted = result.withCatalog(Catalog(listOf(item("a"), item("b"))), full)
+        assertEquals("b", regranted.review.currentId)
+        assertTrue(regranted.review.canUndo)
+    }
+    @Test fun recycledUrisCannotInheritAnOldMark() {
+        val uri = "content://media/external_primary/images/media/42"
+        val oldId = stableMediaId(uri, "version-a", 12, 10)
+        val replacement = stableMediaId(uri, "version-a", 14, 10)
+        val rebuiltProvider = stableMediaId(uri, "version-b", 12, 10)
+        assertNotEquals(oldId, replacement)
+        assertNotEquals(oldId, rebuiltProvider)
+        val persisted = ReviewState().start("相机", listOf(oldId)).mark(oldId)
+        val reloaded = persisted.project(setOf(replacement))
+        assertNull(reloaded.currentId)
+        assertFalse(reloaded.canUndo)
+        assertEquals(replacement, reloaded.start("相机", listOf(replacement)).currentId)
     }
 }
