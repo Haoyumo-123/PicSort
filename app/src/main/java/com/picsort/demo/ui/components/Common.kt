@@ -148,4 +148,3 @@ fun Tile(title: String, detail: String, art: Int, modifier: Modifier = Modifier,
         }
     }
 }
-

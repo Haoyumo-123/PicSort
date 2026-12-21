@@ -113,9 +113,8 @@ fun Review(app: AppState, model: PicSortModel) {
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val deckHeight = (maxHeight * .53f).coerceIn(190.dp, 470.dp)
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally) {
+            val landscape = maxWidth >= 510.dp && maxWidth > maxHeight * 1.28f
+            val showProgress: @Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Heading(session.label, Modifier.weight(1f))
@@ -125,7 +124,8 @@ fun Review(app: AppState, model: PicSortModel) {
                     Progress(if (session.ordered.isEmpty()) 0f else session.viewed.size.toFloat() / session.ordered.size,
                         Modifier.fillMaxWidth(), tokens.red)
                 }
-                Spacer(Modifier.height(12.dp))
+            }
+            val showDeck: @Composable (Dp) -> Unit = { deckHeight ->
                 if (media == null && motion == null) {
                     Column(Modifier.height(deckHeight).fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -145,43 +145,68 @@ fun Review(app: AppState, model: PicSortModel) {
                         onStart = { dragging = true }, onEnd = { step -> endSwipe(step) },
                         onPreview = { id -> model.go(Page.Preview(id)) })
                 }
-                if (media != null) {
-                    Note("${media.date} · ${size(media.bytes)} · ${media.kind.label}" +
-                        if (media.duration > 0) " · ${media.time}" else "", Modifier.padding(horizontal = 12.dp))
-                    Note("当前位置 ${state.index + 1} / ${state.available.size}", Modifier.padding(top = 2.dp))
-                    TextButton(onClick = { model.go(Page.Compress(media.id)) }, enabled = canAct) {
-                        Glyph(Symbol.SHRINK, if (canAct) tokens.green else tokens.muted, Modifier.size(19.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("压缩")
+            }
+            val showActions: @Composable () -> Unit = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (media != null) {
+                        Note("${media.date} · ${size(media.bytes)} · ${media.kind.label}" +
+                            if (media.duration > 0) " · ${media.time}" else "", Modifier.padding(horizontal = 12.dp))
+                        Note("当前位置 ${state.index + 1} / ${state.available.size}", Modifier.padding(top = 2.dp))
+                        TextButton(onClick = { model.go(Page.Compress(media.id)) }, enabled = canAct) {
+                            Glyph(Symbol.SHRINK, if (canAct) tokens.green else tokens.muted, Modifier.size(19.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("压缩")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RoundAction("上一张", Symbol.LEFT, canAct && state.neighbor(-1) != null) {
+                            transition(state.navigate(-1), Move.BROWSE)
+                        }
+                        RoundAction("删除", Symbol.BIN, canAct && media != null, danger = true) {
+                            if (media != null) transition(state.mark(media.id), Move.MARK)
+                        }
+                        RoundAction("下一张", Symbol.RIGHT, canAct && state.neighbor(1) != null) {
+                            transition(state.navigate(1), Move.BROWSE)
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.pending.isNotEmpty()) TextButton(
+                            onClick = { transition(state.undo(), Move.UNDO) }, enabled = canAct
+                        ) {
+                            Glyph(Symbol.UNDO, tokens.muted, Modifier.size(20.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("撤销标记")
+                        }
+                        TextButton(onClick = { model.go(Page.Pending) }, enabled = canAct) {
+                            Text("待删除 ${state.pending.size} 项")
+                        }
+                        TextButton(onClick = { model.go(Page.Report) }, enabled = canAct) { Text("整理结果") }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            if (landscape) {
+                val deckHeight = (maxHeight - 64.dp).coerceAtLeast(108.dp)
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1.32f).verticalScroll(rememberScrollState())) {
+                        showProgress()
+                        showDeck(deckHeight)
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        showActions()
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RoundAction("上一张", Symbol.LEFT, canAct && state.neighbor(-1) != null) {
-                        transition(state.navigate(-1), Move.BROWSE)
-                    }
-                    RoundAction("删除", Symbol.BIN, canAct && media != null, danger = true) {
-                        if (media != null) transition(state.mark(media.id), Move.MARK)
-                    }
-                    RoundAction("下一张", Symbol.RIGHT, canAct && state.neighbor(1) != null) {
-                        transition(state.navigate(1), Move.BROWSE)
-                    }
+            } else {
+                val deckHeight = (maxHeight * .53f).coerceIn(190.dp, 470.dp)
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    showProgress()
+                    Spacer(Modifier.height(12.dp))
+                    showDeck(deckHeight)
+                    showActions()
                 }
-                Spacer(Modifier.height(5.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.pending.isNotEmpty()) TextButton(
-                        onClick = { transition(state.undo(), Move.UNDO) }, enabled = canAct
-                    ) {
-                        Glyph(Symbol.UNDO, tokens.muted, Modifier.size(20.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("撤销标记")
-                    }
-                    TextButton(onClick = { model.go(Page.Pending) }, enabled = canAct) {
-                        Text("待删除 ${state.pending.size} 项")
-                    }
-                    TextButton(onClick = { model.go(Page.Report) }, enabled = canAct) { Text("整理结果") }
-                }
-                Spacer(Modifier.height(4.dp))
             }
         }
     }

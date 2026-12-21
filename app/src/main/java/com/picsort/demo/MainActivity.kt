@@ -18,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.picsort.demo.data.Samples
 import com.picsort.demo.navigation.*
 import com.picsort.demo.ui.compression.*

@@ -38,4 +38,3 @@ python -X utf8 tools/smoke.py --device emulator-5554 --out qa
 - `docs/`、`design/`、`source/` 保存输入的规范、设计稿和手绘原稿。
 
 样片取自交付设计稿中的独立照片区域，UI 由 Compose 组件实现。桌面图标用原生自适应及单色矢量资源实现。
-

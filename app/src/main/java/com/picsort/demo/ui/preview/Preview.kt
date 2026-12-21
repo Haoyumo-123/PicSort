@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -57,8 +58,8 @@ fun Preview(item: Media, app: AppState, model: PicSortModel) {
         TopBar(if (video) "视频预览" else "照片预览", model::back) {
             IconTap(Symbol.INFO, if (showInfo) "收起媒体信息" else "显示媒体信息", { showInfo = !showInfo })
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val imageHeight = (maxHeight - if (video) 220.dp else 128.dp).coerceAtLeast(145.dp)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val imageHeight = (maxHeight - if (video) 190.dp else 62.dp).coerceAtLeast(110.dp)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.fillMaxWidth().height(imageHeight).padding(horizontal = if (video) 0.dp else 12.dp)
@@ -102,19 +103,20 @@ fun Preview(item: Media, app: AppState, model: PicSortModel) {
                     }
                 }
                 if (showInfo) {
-                    Note("${item.date}\n${item.dimensions} · ${size(item.bytes)}" +
-                        if (video) " · ${item.time}" else "", Modifier.padding(vertical = 8.dp).align(Alignment.CenterHorizontally))
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Action("压缩", { playing = false; model.go(Page.Compress(item.id)) }, Modifier.weight(1f),
-                        outlined = true, symbol = Symbol.SHRINK)
-                    Action(if (marked) "取消标记" else "标记删除", {
-                        if (marked) model.restore(setOf(item.id)) else model.mark(item.id)
-                    }, Modifier.weight(1f), outlined = true, danger = !marked,
-                        symbol = if (marked) Symbol.UNDO else Symbol.BIN)
+                    Text("${item.date}\n${item.dimensions} · ${size(item.bytes)}" +
+                        if (video) " · ${item.time}" else "", Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        color = tokens.muted, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 21.sp)
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Action("压缩", { playing = false; model.go(Page.Compress(item.id)) }, Modifier.weight(1f),
+                outlined = true, symbol = Symbol.SHRINK)
+            Action(if (marked) "取消标记" else "标记删除", {
+                if (marked) model.restore(setOf(item.id)) else model.mark(item.id)
+            }, Modifier.weight(1f), outlined = true, danger = !marked,
+                symbol = if (marked) Symbol.UNDO else Symbol.BIN)
         }
     }
 }

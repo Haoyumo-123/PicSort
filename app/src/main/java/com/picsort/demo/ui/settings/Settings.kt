@@ -118,4 +118,3 @@ private fun Setting(title: String, value: String, symbol: Symbol, action: (() ->
         if (action != null) Glyph(Symbol.RIGHT, tokens.muted, Modifier.size(17.dp))
     }
 }
-

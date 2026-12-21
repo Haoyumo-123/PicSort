@@ -33,7 +33,8 @@ fun PicSortTheme(dark: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(colorScheme = base.copy(
             primary = p.green, onPrimary = p.onGreen, primaryContainer = p.wash,
-            onPrimaryContainer = p.ink, background = p.canvas, onBackground = p.ink,
+            onPrimaryContainer = p.ink, secondary = p.green, onSecondary = p.onGreen,
+            secondaryContainer = p.line, onSecondaryContainer = p.ink, background = p.canvas, onBackground = p.ink,
             surface = p.paper, onSurface = p.ink, onSurfaceVariant = p.muted,
             surfaceVariant = p.wash, surfaceContainerHigh = p.paper,
             outline = p.muted, outlineVariant = p.line, error = p.redInk,

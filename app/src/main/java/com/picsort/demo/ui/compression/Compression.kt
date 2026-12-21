@@ -295,4 +295,3 @@ private fun FileRow(item: Media, detail: String, modifier: Modifier = Modifier,
         controls()
     }
 }
-
