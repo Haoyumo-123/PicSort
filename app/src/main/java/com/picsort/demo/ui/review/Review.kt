@@ -18,11 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -40,11 +42,12 @@ import com.picsort.demo.navigation.*
 import com.picsort.demo.platform.motionDuration
 import com.picsort.demo.ui.components.*
 import com.picsort.demo.ui.theme.tokens
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private enum class Move { BROWSE, MARK, UNDO }
-private data class Motion(val target: ReviewState, val type: Move)
+private data class Motion(val source: ReviewState, val target: ReviewState, val type: Move)
 private data class Pose(val position: Float, val scale: Float, val opacity: Float)
 
 @Composable
@@ -62,6 +65,7 @@ fun Review(app: AppState, model: PicSortModel) {
     var busy by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
+    val activeMotion = motion?.takeIf { it.source == state }
     val canAct = !busy && !dragging && !app.loading && !app.saving
 
     fun transition(target: ReviewState, type: Move, from: Float = 0f) {
@@ -70,14 +74,21 @@ fun Review(app: AppState, model: PicSortModel) {
         busy = true
         if (app.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         scope.launch {
-            frames.snapTo(from)
-            motion = Motion(target, type)
-            drag = 0f
-            frames.animateTo(1f, tween(motionDuration(context, if (type == Move.MARK) 240 else 280),
-                easing = FastOutSlowInEasing))
-            model.commit(before, target)
-            motion = null
-            busy = false
+            try {
+                frames.snapTo(from)
+                motion = Motion(before, target, type)
+                drag = 0f
+                frames.animateTo(1f, tween(motionDuration(context, if (type == Move.MARK) 240 else 280),
+                    easing = FastOutSlowInEasing))
+                model.commit(before, target)?.join()
+                if (model.state.value.review != before) {
+                    // Hold the final pose until Compose has received the committed cards.
+                    snapshotFlow { latest }.first { it != before }
+                }
+            } finally {
+                motion = null
+                busy = false
+            }
         }
     }
 
@@ -125,7 +136,7 @@ fun Review(app: AppState, model: PicSortModel) {
                 }
             }
             val showDeck: @Composable (Dp) -> Unit = { deckHeight ->
-                if (media == null && motion == null) {
+                if (media == null && activeMotion == null) {
                     Column(Modifier.height(deckHeight).fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Glyph(Symbol.STACK, tokens.muted, Modifier.size(42.dp))
@@ -136,10 +147,10 @@ fun Review(app: AppState, model: PicSortModel) {
                 } else {
                     val dragStep = if (drag < 0) 1 else -1
                     val dragTarget = if (drag == 0f) state else state.navigate(dragStep)
-                    val poseTarget = motion?.target ?: dragTarget
-                    val fraction = if (motion == null) abs(drag).coerceAtMost(1f) else frames.value
-                    val edgeOffset = if (motion == null && dragTarget == state) drag * .22f else 0f
-                    Deck(app.catalog.byId, state, poseTarget, motion?.type ?: Move.BROWSE, fraction, edgeOffset, deckHeight,
+                    val poseTarget = activeMotion?.target ?: dragTarget
+                    val fraction = if (activeMotion == null) abs(drag).coerceAtMost(1f) else frames.value
+                    val edgeOffset = if (activeMotion == null && dragTarget == state) drag * .22f else 0f
+                    Deck(app.catalog.byId, state, poseTarget, activeMotion?.type ?: Move.BROWSE, fraction, edgeOffset, deckHeight,
                         dragEnabled = !busy && !app.loading && !app.saving, canTap = canAct, onDrag = { drag = it },
                         onStart = { dragging = true }, onEnd = { step -> endSwipe(step) },
                         onPreview = { id -> model.go(Page.Preview(id)) })
@@ -250,7 +261,6 @@ private fun Deck(
                 val position = mix(from.position, to.position)
                 val item = catalog.getValue(id)
                 val layer = if (type == Move.MARK && fromSlot == 0) 4f else 3f - abs(position)
-                val centered = fromSlot == 0 && toSlot == 0
                 Box(Modifier.zIndex(layer).size(width, frameHeight).graphicsLayer {
                     translationX = position * travel + edge * cardPx
                     translationY = abs(position).coerceAtMost(1f) * down
@@ -263,13 +273,11 @@ private fun Deck(
                     .border(2.dp, tokens.paper, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                     .padding(2.dp)) {
                     val previewMix = abs(position).coerceIn(0f, 1f)
-                    if (previewMix < 1f) MediaArtwork(item, Modifier.fillMaxSize(), ContentScale.Fit)
-                    if (previewMix > 0f) MediaArtwork(item, Modifier.fillMaxSize().graphicsLayer {
-                        alpha = previewMix * previewMix
-                    }, ContentScale.Crop)
-                    if (centered && item.kind == Kind.VIDEO) {
-                        PlayBadge(Modifier.align(Alignment.Center))
-                        if (item.duration > 0) DurationBadge(item, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                    DeckArtwork(item, previewMix)
+                    if (item.kind == Kind.VIDEO) {
+                        PlayBadge(Modifier.align(Alignment.Center).graphicsLayer { alpha = 1f - previewMix })
+                        if (item.duration > 0) DurationBadge(item, Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                            .graphicsLayer { alpha = 1f - previewMix })
                     }
                 }
             }
@@ -308,6 +316,24 @@ private fun Deck(
                 .clickable(enabled = canTap, role = Role.Button, onClickLabel = "打开全屏预览") { onPreview(current.id) })
         }
     }
+}
+
+@Composable
+private fun DeckArtwork(item: Media, sideFraction: Float) {
+    val fraction by rememberUpdatedState(sideFraction)
+    val scale = remember {
+        object : ContentScale {
+            override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+                val fit = ContentScale.Fit.computeScaleFactor(srcSize, dstSize)
+                val crop = ContentScale.Crop.computeScaleFactor(srcSize, dstSize)
+                val mix = fraction * fraction
+                return ScaleFactor(fit.scaleX + (crop.scaleX - fit.scaleX) * mix,
+                    fit.scaleY + (crop.scaleY - fit.scaleY) * mix)
+            }
+        }
+    }
+    // One painter and one constrained image per card, regardless of its position.
+    MediaArtwork(item, Modifier.fillMaxSize(), scale)
 }
 
 private fun deckSlots(state: ReviewState): Map<String, Int> {

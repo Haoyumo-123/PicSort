@@ -218,9 +218,9 @@ class PicSortModel(private val application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun commit(before: ReviewState, after: ReviewState) {
+    fun commit(before: ReviewState, after: ReviewState): Job? {
         val app = state.value
-        if (app.review == before && !app.loading) writeReview(after)
+        return if (app.review == before && !app.loading) writeReview(after) else null
     }
 
     fun restore(ids: Set<String>) = writeReview(state.value.review.restore(ids))
@@ -231,18 +231,18 @@ class PicSortModel(private val application: Application) : AndroidViewModel(appl
         writeReview(app.review.mark(id)) { it.copy(stack = it.stack.dropLast(1)) }
     }
 
-    private fun writeReview(next: ReviewState, clearTrash: Boolean = false, update: (AppState) -> AppState = { it }) {
+    private fun writeReview(next: ReviewState, clearTrash: Boolean = false, update: (AppState) -> AppState = { it }): Job? {
         val app = state.value
-        if (!app.storageReady || app.saving || app.trashBusy) return
+        if (!app.storageReady || app.saving || app.trashBusy) return null
         val scope = scope(app)
         val before = saved(app)
         val record = next.copy(unavailable = emptySet())
         if (record == before && !clearTrash) {
             mutable.update(update)
-            return
+            return null
         }
         mutable.update { it.copy(saving = true) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             try {
                 storage.save(scope, before, record, clearTrash)
                 retained = retained + (scope to record)
