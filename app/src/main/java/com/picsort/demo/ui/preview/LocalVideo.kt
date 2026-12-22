@@ -136,12 +136,16 @@ fun LocalVideo(item: Media, app: AppState, model: PicSortModel) {
                 Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
         }
         val marked = item.id in app.review.pending
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Action("压缩", { player?.pause(); model.go(com.picsort.demo.navigation.Page.Compress(item.id)) },
+            Modifier.weight(1f), outlined = true, symbol = Symbol.SHRINK)
         Action(if (marked) "取消标记" else "标记删除", {
             if (marked) model.restore(setOf(item.id)) else {
                 player?.pause()
                 model.mark(item.id)
             }
-        }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        }, Modifier.weight(1f),
             outlined = true, danger = !marked, enabled = !app.saving, symbol = if (marked) Symbol.UNDO else Symbol.BIN)
+        }
     }
 }

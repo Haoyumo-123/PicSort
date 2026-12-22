@@ -60,6 +60,9 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
             if (app.review.pending.isNotEmpty()) HomeRow("待删除 ${app.review.pending.size} 项", "已保存 · 重新授权后可浏览", {
                 model.go(Page.Pending)
             }, danger = true) { Glyph(Symbol.BIN, tokens.redInk, Modifier.size(30.dp)) }
+            HomeRow("压缩任务", "查看此前保存的任务", { model.go(Page.Jobs) }) {
+                Glyph(Symbol.SHRINK, tokens.green, Modifier.size(30.dp))
+            }
             Action("体验模拟样片", { model.demo(true) }, Modifier.fillMaxWidth(), outlined = true)
             return@Column
         }
@@ -138,7 +141,7 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
             HomeRow("待删除 ${app.review.pending.size} 项", if (catalog.demo) "预计释放 ${size(bytes)}" else "标记已保存在本机", {
                 model.go(Page.Pending)
             }, danger = true) { Glyph(Symbol.BIN, tokens.redInk, Modifier.size(30.dp)) }
-            if (catalog.demo) HomeRow("压缩任务", "查看模拟任务", { model.go(Page.Jobs) }) {
+            HomeRow("压缩任务", if (catalog.demo) "查看模拟任务" else "查看待检查的压缩副本", { model.go(Page.Jobs) }) {
                 Glyph(Symbol.SHRINK, tokens.green, Modifier.size(30.dp))
             }
             Action(if (catalog.demo) "返回手机相册" else "体验模拟样片", { model.demo(!catalog.demo) },
@@ -173,7 +176,9 @@ fun Albums(app: AppState, model: PicSortModel) {
     val grouped = remember(ordered) { ordered.groupBy(Media::album) }
     val rows = remember(grouped) { grouped.values.chunked(2) }
     Column {
-        TopBar("相册", model::back)
+        TopBar("相册", model::back) {
+            if (!app.catalog.demo) TextButton(onClick = { model.go(Page.Batch) }) { Text("批量压缩") }
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Note("${grouped.size} 个相册 · ${ordered.size} 项", Modifier.weight(1f))
             Box {

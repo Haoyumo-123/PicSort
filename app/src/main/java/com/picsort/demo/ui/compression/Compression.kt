@@ -66,12 +66,15 @@ fun Parameters(item: Media, app: AppState, model: PicSortModel) {
     var quality by rememberSaveable(item.id) { mutableFloatStateOf(85f) }
     var format by rememberSaveable(item.id) { mutableStateOf("JPEG") }
     var codec by rememberSaveable(item.id) { mutableStateOf("H.264") }
-    var fps by rememberSaveable(item.id) { mutableStateOf("60 FPS") }
+    var fps by rememberSaveable(item.id) { mutableStateOf("${presets[chosen].fps.takeIf { it > 0 } ?: 60} FPS") }
     var audio by rememberSaveable(item.id) { mutableStateOf(true) }
     var custom by rememberSaveable(item.id) { mutableStateOf("960") }
     val preset = presets[chosen]
     val long = if (preset.bound == 0) custom.toIntOrNull()?.takeIf { it in 16..8192 } else preset.bound
-    val goal = long?.let { targetSize(item.width, item.height, it, preset.short) }
+    val goal = long?.takeIf { item.width > 0 && item.height > 0 }?.let { targetSize(item.width, item.height, it, preset.short) }
+    var bitrate by rememberSaveable(item.id) { mutableStateOf("") }
+    val mbps = bitrate.toIntOrNull()?.takeIf { it in 1..48 }
+    val validBitrate = photo || preset.bound != 0 || bitrate.isBlank() || mbps != null
     Column {
         TopBar(if (photo) "照片压缩" else "视频压缩", model::back)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -111,6 +114,9 @@ fun Parameters(item: Media, app: AppState, model: PicSortModel) {
                     }
                 }
             } else {
+                if (preset.bound == 0) OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(2) },
+                    singleLine = true, isError = !validBitrate, label = { Text("目标码率 Mbps（留空自动）") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 Option("帧率上限", fps, if (preset.fps == 30) listOf("24 FPS", "30 FPS")
                     else listOf("24 FPS", "30 FPS", "60 FPS")) { fps = it }
                 Option("编码", codec, listOf("H.264", "H.265")) { codec = it }
@@ -131,10 +137,17 @@ fun Parameters(item: Media, app: AppState, model: PicSortModel) {
                     Text("压缩后确定", color = tokens.ink, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Note("模拟参数 · 使用随应用提供的对比样片")
-            Action("开始压缩演示", {
-                if (goal != null) model.compare(Page.Compare(item.id, preset.title, goal.first, goal.second))
-            }, Modifier.fillMaxWidth(), enabled = goal != null)
+            Note(if (app.catalog.demo) "模拟参数 · 使用随应用提供的对比样片" else if (photo)
+                "保存独立副本。位置等原始元数据可能省略，动图、HDR 或透明 JPEG 会提示不支持。" else
+                "保持拾影在前台。保留音频默认开启，HDR 或额外轨道会提示不支持。")
+            Action(if (app.catalog.demo) "开始压缩演示" else "开始压缩", {
+                if (goal != null) {
+                    if (app.catalog.demo) model.compare(Page.Compare(item.id, preset.title, goal.first, goal.second))
+                    else model.queueCompression(item, CompressionSpec(goal.first, goal.second,
+                        if (photo) format else "MP4", quality.roundToInt(), fps.substringBefore(' ').toInt(),
+                        codec == "H.265", audio, if (!photo && preset.bound == 0) mbps?.times(1_000_000) else null))
+                }
+            }, Modifier.fillMaxWidth(), enabled = goal != null && validBitrate)
             Spacer(Modifier.height(7.dp))
         }
     }
@@ -280,12 +293,12 @@ fun JobsPage(app: AppState, model: PicSortModel) {
 }
 
 @Composable
-private fun FileRow(item: Media, detail: String, modifier: Modifier = Modifier,
+internal fun FileRow(item: Media, detail: String, modifier: Modifier = Modifier,
                     controls: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.background(tokens.paper, PanelShape).padding(9.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Box(Modifier.size(width = 84.dp, height = 62.dp).clip(SmallShape)) {
-            Artwork(item.art, Modifier.fillMaxSize())
+            MediaArtwork(item, Modifier.fillMaxSize())
             if (item.duration > 0) DurationBadge(item, Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
         Column(Modifier.weight(1f)) {

@@ -37,7 +37,7 @@ fun SettingsPage(app: AppState, model: PicSortModel, requestAccess: () -> Unit, 
                 HorizontalDivider(color = tokens.line)
                 Setting("默认排序", app.sort.label, Symbol.SORT) { dialog = "默认排序" }
             }
-            if (app.catalog.demo) Section("压缩设置") {
+            Section("压缩设置") {
                 Setting("照片画质", app.photoPreset, Symbol.PHOTO) { dialog = "照片画质" }
                 HorizontalDivider(color = tokens.line)
                 Setting("视频画质", app.videoPreset, Symbol.VIDEO) { dialog = "视频画质" }
@@ -53,7 +53,7 @@ fun SettingsPage(app: AppState, model: PicSortModel, requestAccess: () -> Unit, 
             Section("关于拾影") {
                 Setting("隐私说明", "", Symbol.INFO) { dialog = "隐私说明" }
                 HorizontalDivider(color = tokens.line)
-                Setting("版本", "1.0.2 · M4", Symbol.INFO)
+                Setting("版本", "1.0.0", Symbol.INFO)
             }
             Spacer(Modifier.height(5.dp))
         }

@@ -1,39 +1,33 @@
-# 拾影 PicSort · Android 16
+# 拾影 PicSort 1.0 · Android 16
 
-拾影是使用 Kotlin、Jetpack Compose 和 Material 3 的本地媒体整理应用。M4 接入 Android 系统回收站。照片和视频可通过三卡片整理、全屏预览和待删除列表管理。整理会话、标记及设置保存在本机。
+拾影在本机整理照片和视频，支持三卡片切换、相册筛选、全屏预览、待删除标记、系统回收站和照片与视频压缩。整理记录、任务和偏好保存在设备本地。
 
-## 安装与操作
+## 整理、回收与压缩
 
-1. 在 Android 16 手机上安装 M4 APK。更新 M3 会自动迁移本地 Room 数据库并保留整理记录。最低支持 API 30，目标为 API 36。
-2. 打开拾影并选择相册授权范围。点「开始整理」或「继续整理」，左右滑动切换媒体，点主卡进入预览。
-3. 整理页的「删除」只加入待删除标记。可在待删除列表中恢复单项、所选项或全部标记。
-4. 在待删除列表点「移入回收站」，核对批次数量和预计空间，再点「继续系统确认」。Android 会要求用户明确同意。每批最多处理 200 个可访问项目。
-5. 整理结果会区分已核验移入、用户取消、待核验和失败。取消、处理中断和无法确认的标记继续保留。回收站里的媒体仍占用空间。
+- 首页的「授权访问相册」由系统管理。Android 14 及以上可只选择部分照片和视频。
+- 整理页的「删除」添加待删除标记。待删除列表先显示汇总，再由 Android 系统确认。每批最多 200 项。仅已核验移入的项目会清除标记。
+- 从整理页或全屏预览打开「压缩」。选好参数后，照片和视频先生成应用私有的暂存副本，可在「压缩任务」中查看、放弃或保存。
+- 保存后的副本位于系统相册的 PicSort 文件夹，按类型存到 Pictures 或 Movies。默认保留原件。勾选「保存后将原件加入待删除」只在保存成功后添加标记。
+- 相册页「批量压缩」可按相册和媒体类型多选，分别应用照片和视频预设。压缩在前台串行运行，切后台或强制结束会中断当前任务，回到任务页可手动重试。
+- 输出支持 JPEG、WebP、PNG 和 MP4。视频编码可选 H.264 或 H.265，具体支持取决于设备。透明图需选择 WebP 或 PNG。动图、HDR、额外轨道等暂不处理。导出照片保留正确方向，GPS 等原始元数据可能省略。
+- 空间统计区分系统回收站记录和压缩估算。保留两个文件会占用两份空间，实际释放以系统为准。
 
-真实压缩导出属于下一里程碑。首页「体验模拟样片」可运行独立的演示流程。
+## Android Studio 构建
 
-## 构建和测试
-
-使用 Android Studio JBR 25、Gradle 9.6.0、Android SDK 36、Build Tools 36.0.0。依赖版本在 `gradle/libs.versions.toml`。
-
-```powershell
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
-```
-
-调试包为 `app/build/outputs/apk/debug/app-debug.apk`。Windows 非 ASCII 用户目录上的 Gradle 测试子进程可能需要使用无非 ASCII 字符的工程和 Gradle 缓存路径。
-
-M4 测试脚本只可用于专用 API 36 模拟器。脚本会清理该模拟器上的拾影本地状态，并对指定的三项样片执行真实系统回收站请求。请在该模拟器的 `Pictures/PicSortM4` 预置已索引的 `m4_coast.jpg`、`m4_mountain.jpg` 和 `m4_clip.mp4`。
+最低 API 30，目标和编译 SDK 为 36。验证环境为 Android Studio JBR 25、Gradle 9.6.0 和 Build Tools 36.0.0。依赖版本集中在 `gradle/libs.versions.toml`。
 
 ```powershell
-python -X utf8 tools/trash_smoke.py --device emulator-5554 --m3 PicSort-M3-debug.apk --m4 app/build/outputs/apk/debug/app-debug.apk --out qa-m4
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-## 源码
+调试包输出在 `app/build/outputs/apk/debug/app-debug.apk`，可覆盖安装旧开发版。Windows 非 ASCII 用户路径上的 Gradle 测试子进程可能需要 ASCII 工程路径和 Gradle 缓存路径。发布到应用商店时请使用自己的发布签名。
 
-- `domain/` 包含会话、媒体身份及回收站结果模型。
-- `data/local/` 保存 Room 会话、标记和操作结果，以及 DataStore 偏好。数据库结构与迁移在 `app/schemas/` 和 `ReviewDatabase.java` 下。
-- `platform/TrashCoordinator.kt` 检查当前 URI 身份、构建 Android 授权请求并逐项核验返回结果。
-- `ui/trash/Pending.kt` 包含待删除、应用内批次确认和结果页。
-- 原始规范、设计稿和手绘源稿保存在 `docs/`、`design/`、`source/`。
+## 工程
 
-[Android MediaStore 批量媒体操作](https://developer.android.com/training/data-storage/shared/media#manage-groups-media) · [Room 数据库迁移](https://developer.android.com/training/data-storage/room/migrating-db-versions)
+- `domain/` 定义媒体身份、整理、空间估算和压缩任务。
+- `data/local/` 保存 Room 会话、回收记录、压缩任务和 DataStore 偏好。Room 结构和迁移在 `app/schemas/` 和 `ReviewDatabase.java`。
+- `platform/` 处理相册授权、系统回收、照片编码、Media3 视频导出和新副本发布。
+- `ui/compression/` 实现参数、批量选择、实际输出对比和队列。
+- `docs/`、`design/`、`source/` 保存原始规范、视觉稿与手绘资料。
+
+[Android MediaStore](https://developer.android.com/training/data-storage/shared/media) · [Media3 Transformer](https://developer.android.com/media/media3/transformer/transformations)

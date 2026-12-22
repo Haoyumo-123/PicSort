@@ -11,7 +11,7 @@ import com.picsort.demo.data.local.ReviewRows.SessionRow;
 import com.picsort.demo.data.local.TrashRows.BatchRow;
 import com.picsort.demo.data.local.TrashRows.ItemRow;
 
-@Database(entities = {SessionRow.class, EntryRow.class, MarkRow.class, BatchRow.class, ItemRow.class}, version = 2)
+@Database(entities = {SessionRow.class, EntryRow.class, MarkRow.class, BatchRow.class, ItemRow.class, CompressionRow.class}, version = 3)
 public abstract class ReviewDatabase extends RoomDatabase {
     public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override
@@ -25,6 +25,15 @@ public abstract class ReviewDatabase extends RoomDatabase {
         }
     };
 
+    public static final Migration MIGRATION_2_3 = new Migration(2, 3) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS compression_job (" +
+                    "id TEXT NOT NULL PRIMARY KEY, createdAt INTEGER NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL)");
+        }
+    };
+
+    public abstract CompressionDao compression();
     public abstract ReviewDao review();
     public abstract TrashDao trash();
 }

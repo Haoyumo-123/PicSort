@@ -42,6 +42,8 @@ sealed interface Page {
     data object Report : Page
     data object Settings : Page
     data object Jobs : Page
+    data object Batch : Page
+    data class Output(val id: String) : Page
     data class Preview(val id: String) : Page
     data class Compress(val id: String) : Page
     data class Compare(val id: String, val preset: String, val width: Int, val height: Int) : Page
@@ -93,6 +95,7 @@ class PicSortModel(private val application: Application) : AndroidViewModel(appl
     private val mutable = MutableStateFlow(AppState())
     private val gallery = Gallery(application)
     private val storage = ReviewStorage(application)
+    val compression = CompressionQueue(application, storage.compression, viewModelScope)
     private val preferences = PreferencesStorage(application)
     private val trashCoordinator = TrashCoordinator(application)
     private val sender = Channel<PendingIntent>(Channel.BUFFERED)
@@ -350,6 +353,16 @@ class PicSortModel(private val application: Application) : AndroidViewModel(appl
                 stack = if (app.page == Page.Report) app.stack else app.stack + Page.Report)
         }
         refresh()
+    }
+
+    fun queueCompression(item: Media, spec: com.picsort.demo.domain.CompressionSpec) {
+        compression.enqueue(listOf(item to spec)) { go(Page.Jobs) }
+    }
+
+    fun markCompressedSource(id: String) {
+        val app = state.value
+        if (!app.catalog.demo && id in app.catalog.byId && id !in app.review.pending)
+            writeReview(app.review.mark(id))
     }
 
     fun jobs(ids: Set<String>, status: JobStatus) = mutable.update { app ->

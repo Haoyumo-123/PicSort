@@ -161,6 +161,17 @@ fun Report(app: AppState, model: PicSortModel) {
     val moved = if (app.catalog.demo) 0 else viewed.count {
         it !in app.review.pending && it in app.trashHistory.verifiedSizes && it !in app.catalog.byId
     }
+    val compression by model.compression.state.collectAsState()
+    val keptCopies = if (app.catalog.demo) emptyList() else compression.jobs.filter {
+        it.status == CompressionStatus.SAVED && it.source.id in viewed &&
+            it.source.id !in app.review.pending && it.source.id in app.catalog.byId
+    }
+    val keptCompressed = keptCopies.map { it.source.id }.distinct().size
+    val possibleCompressionSavings = keptCopies.groupBy { it.source.id }.values.sumOf { copies ->
+        val original = copies.first().source.bytes
+        if (original == null || copies.any { it.output == null }) 0L
+        else (original - copies.sumOf { it.output?.bytes ?: 0L }).coerceAtLeast(0L)
+    }
     val batch = if (app.catalog.demo) null else app.trashHistory.latest
     val estimates = estimateReportSpace(
         markedSizes = app.review.pending.associateWith { app.catalog.byId[it]?.bytes },
@@ -186,7 +197,8 @@ fun Report(app: AppState, model: PicSortModel) {
                 }
             }
             Heading("本次整理", Modifier.fillMaxWidth())
-            Stat("已查看未标记", "${viewed.size - marked - moved} 项", Symbol.CHECK)
+            Stat("已查看未标记", "${viewed.size - marked - moved - keptCompressed} 项", Symbol.CHECK)
+            if (keptCompressed > 0) Stat("已压缩 · 原件保留", "$keptCompressed 项", Symbol.SHRINK)
             Stat("已查看待删除", "$marked 项", Symbol.BIN)
             Stat("已核验移入系统回收站", if (app.catalog.demo) "0 项 · 模拟" else "$moved 项", Symbol.STACK)
             if (batch != null) {
@@ -208,6 +220,10 @@ fun Report(app: AppState, model: PicSortModel) {
             Stat("待删除标记 · ${estimates.marked.totalItems} 项", size(estimates.marked.displayBytes), Symbol.BIN)
             if (!app.catalog.demo) {
                 Stat("已核验回收 · ${estimates.recycled.totalItems} 项", size(estimates.recycled.displayBytes), Symbol.STACK)
+            }
+            if (keptCompressed > 0) {
+                Stat("压缩替换原件后预计节省", size(possibleCompressionSavings), Symbol.SHRINK)
+                Note("压缩节省量单独列出。保留原件和副本会占用两份空间。")
             }
             if (app.catalog.demo) Stat("待检查压缩演示", "${app.jobs.values.count { it.status == JobStatus.READY }} 项", Symbol.SHRINK) {
                 model.go(Page.Jobs)

@@ -21,7 +21,8 @@ enum class ReviewScope { GALLERY, DEMO }
 
 class ReviewStorage(context: Context) {
     private val database = Room.databaseBuilder(context, ReviewDatabase::class.java, "review.db")
-        .addMigrations(ReviewDatabase.MIGRATION_1_2).build()
+        .addMigrations(ReviewDatabase.MIGRATION_1_2, ReviewDatabase.MIGRATION_2_3).build()
+    val compression = CompressionStorage(database.compression())
     private val dao = database.review()
     private val trash = database.trash()
 

@@ -54,7 +54,7 @@ class Gallery(private val context: Context) {
     private suspend fun readKind(volume: String, version: String, collection: Uri, kind: Kind, out: MutableList<Media>) {
         var after = -1L
         val projection = arrayOf("_id", "_display_name", "_size", "width", "height", "datetaken", "date_modified",
-            "bucket_id", "bucket_display_name", "orientation", "generation_added", "date_added") +
+            "bucket_id", "bucket_display_name", "orientation", "generation_added", "date_added", "generation_modified") +
             if (kind == Kind.VIDEO) arrayOf("duration") else emptyArray()
         val dateFormat = SimpleDateFormat("yyyy年M月d日", Locale.SIMPLIFIED_CHINESE)
         while (true) {
@@ -96,6 +96,7 @@ class Gallery(private val context: Context) {
                                     width = if (rotated) h else w, height = if (rotated) w else h,
                                     duration = (duration / 1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                                     uri = uri, albumLabel = bucketName, mediaKind = kind,
+                                    generation = cursor.number(idx.getValue("generation_modified")), taken = taken,
                                     timestamp = date ?: 0, dateLabel = date?.let {
                                         dateFormat.format(Date(it)) + if (taken == null) "（修改）" else ""
                                     } ?: "日期未知",

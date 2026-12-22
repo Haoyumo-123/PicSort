@@ -55,6 +55,8 @@ fun Review(app: AppState, model: PicSortModel) {
     val state = app.review
     val latest by rememberUpdatedState(state)
     val session = state.session ?: return
+    val previousState = remember(state) { state.navigate(-1) }
+    val nextState = remember(state) { state.navigate(1) }
     val media = app.catalog.byId[state.currentId]
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -145,8 +147,11 @@ fun Review(app: AppState, model: PicSortModel) {
                         Note(if (state.pending.isEmpty()) "请选择其他媒体分类" else "可在待删除列表恢复标记")
                     }
                 } else {
-                    val dragStep = if (drag < 0) 1 else -1
-                    val dragTarget = if (drag == 0f) state else state.navigate(dragStep)
+                    val dragTarget = when {
+                        drag < 0f -> nextState
+                        drag > 0f -> previousState
+                        else -> state
+                    }
                     val poseTarget = activeMotion?.target ?: dragTarget
                     val fraction = if (activeMotion == null) abs(drag).coerceAtMost(1f) else frames.value
                     val edgeOffset = if (activeMotion == null && dragTarget == state) drag * .22f else 0f
@@ -162,7 +167,7 @@ fun Review(app: AppState, model: PicSortModel) {
                         Note("${media.date} · ${size(media.bytes)} · ${media.kind.label}" +
                             if (media.duration > 0) " · ${media.time}" else "", Modifier.padding(horizontal = 12.dp))
                         Note("当前位置 ${state.index + 1} / ${state.available.size}", Modifier.padding(top = 2.dp))
-                        if (app.catalog.demo) TextButton(onClick = { model.go(Page.Compress(media.id)) }, enabled = canAct) {
+                        TextButton(onClick = { model.go(Page.Compress(media.id)) }, enabled = canAct) {
                             Glyph(Symbol.SHRINK, if (canAct) tokens.green else tokens.muted, Modifier.size(19.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("压缩")

@@ -10,13 +10,13 @@ android {
         applicationId = 'com.picsort.demo'
         minSdk = 30
         targetSdk = 36
-        versionCode = 6
+        versionCode = 7
         javaCompileOptions {
             annotationProcessorOptions {
                 arguments = ['room.schemaLocation': "$projectDir/schemas".toString()]
             }
         }
-        versionName = '1.0.2-m4'
+        versionName = '1.0.0'
     }
     buildFeatures {
         compose = true
@@ -37,6 +37,7 @@ dependencies {
     implementation libs.coil.video
     implementation libs.media3.exoplayer
     implementation libs.media3.ui
+    implementation libs.media3.transformer
     implementation libs.room.runtime
     implementation libs.datastore.preferences
     annotationProcessor libs.room.compiler

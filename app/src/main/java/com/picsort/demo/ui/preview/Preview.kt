@@ -115,7 +115,7 @@ fun Preview(item: Media, app: AppState, model: PicSortModel) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (app.catalog.demo) Action("压缩", { playing = false; model.go(Page.Compress(item.id)) }, Modifier.weight(1f),
+            Action("压缩", { playing = false; model.go(Page.Compress(item.id)) }, Modifier.weight(1f),
                 outlined = true, symbol = Symbol.SHRINK)
             Action(if (marked) "取消标记" else "标记删除", {
                 if (marked) model.restore(setOf(item.id)) else model.mark(item.id)

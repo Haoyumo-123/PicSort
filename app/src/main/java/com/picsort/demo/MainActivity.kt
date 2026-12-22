@@ -105,11 +105,13 @@ class MainActivity : ComponentActivity() {
                             Page.Pending -> Pending(app, model)
                             Page.Report -> Report(app, model)
                             Page.Settings -> SettingsPage(app, model, ::requestGallery, ::accessSettings)
-                            Page.Jobs -> if (app.catalog.demo) JobsPage(app, model) else Unit
+                            Page.Jobs -> if (app.catalog.demo) JobsPage(app, model) else LocalJobs(model)
+                            Page.Batch -> BatchCompression(app, model)
+                            is Page.Output -> LocalOutput(page.id, app, model)
                             is Page.Preview -> app.catalog.byId[page.id]?.let { media ->
                                 PicSortTheme(true) { Preview(media, app, model) }
                             } ?: Unit
-                            is Page.Compress -> if (app.catalog.demo) Parameters(Samples.byId.getValue(page.id), app, model) else Unit
+                            is Page.Compress -> app.catalog.byId[page.id]?.let { Parameters(it, app, model) } ?: MediaUnavailable(model)
                             is Page.Compare -> if (app.catalog.demo) Compare(page, model) else Unit
                         }
                     }
@@ -134,6 +136,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         changes.start()
+        model.compression.foreground(true)
     }
 
     override fun onResume() {
@@ -142,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        model.compression.foreground(false)
         changes.stop()
         super.onStop()
     }

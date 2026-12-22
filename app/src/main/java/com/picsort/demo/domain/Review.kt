@@ -37,6 +37,8 @@ data class Media(
     val mediaKind: Kind = if (duration == 0) Kind.PHOTO else Kind.VIDEO,
     val timestamp: Long = day.toLong(),
     val dateLabel: String = "2026年12月${day}日",
+    val generation: Long? = null,
+    val taken: Long? = null,
 ) {
     val kind = mediaKind
     val date = dateLabel
@@ -68,12 +70,12 @@ data class ReviewState(
     val pending: List<String> = emptyList(),
     val unavailable: Set<String> = emptySet(),
 ) {
-    val available get(): List<String> {
+    val available: List<String> by lazy(LazyThreadSafetyMode.NONE) {
         val marked = pending.toSet()
-        return session?.ordered.orEmpty().filter { it !in unavailable && it !in marked }
+        session?.ordered.orEmpty().filter { it !in unavailable && it !in marked }
     }
-    val currentId get() = session?.current?.takeUnless { it in unavailable }
-    val index get() = available.indexOf(currentId)
+    val currentId = session?.current?.takeUnless { it in unavailable }
+    val index: Int by lazy(LazyThreadSafetyMode.NONE) { available.indexOf(currentId) }
     val canUndo get() = pending.any { it !in unavailable }
 
     fun start(label: String, ids: List<String>, filter: Filter = Filter.ALL,
