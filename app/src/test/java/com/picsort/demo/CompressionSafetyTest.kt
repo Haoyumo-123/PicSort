@@ -23,6 +23,14 @@ class CompressionSafetyTest {
         assertEquals("image/webp", second.spec.mime)
     }
 
+    @Test fun longSourceNamesRemainValidForTheMediaStoreJournal() {
+        val original = Media("id", "旅行".repeat(70) + ".jpg", 0, "camera", 1, 1L, 40, 40)
+        val job = CompressionJob("0123456789abcdef0123456789abcdef0123", original,
+            CompressionSpec(20, 20), 1L)
+        assertTrue(job.displayName.toByteArray().size < 200)
+        assertTrue(job.displayName.endsWith("0123456789abcdef0123456789abcdef0123.jpg"))
+    }
+
     @Test fun largeReviewRetainsOrderAndSeparateMarkedIds() {
         for (amount in listOf(100, 1_000, 10_001)) {
             val ids = (1..amount).map { "media-$it" }

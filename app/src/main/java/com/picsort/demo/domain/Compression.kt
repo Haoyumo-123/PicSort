@@ -25,5 +25,12 @@ data class CompressionJob(
     val status: CompressionStatus = CompressionStatus.WAITING, val output: OutputMedia? = null,
     val publishedUri: String? = null, val error: String? = null,
 ) {
-    val displayName get() = source.name.substringBeforeLast('.').take(75) + "-PicSort-" + id + "." + spec.extension
+    val displayName: String
+        get() {
+            val stem = source.name.substringBeforeLast('.').take(38)
+                .trimEnd { it.isHighSurrogate() }
+                .map { if (it.isISOControl() || it in setOf('<', '>', ':', '"', '/', '\\', '|', '?', '*')) '_' else it }
+                .joinToString("").trimStart('.', ' ').ifBlank { "Media" }
+            return "$stem-PicSort-$id.${spec.extension}"
+        }
 }
