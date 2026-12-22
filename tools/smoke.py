@@ -79,7 +79,11 @@ def layout_checks():
         adb("shell", "am", "force-stop", PACKAGE)
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
         enter_demo()
-        tap("开始整理")
+        if query("新建整理", tree()):
+            tap("新建整理")
+            tap("新建整理")
+        else:
+            tap("开始整理")
         tap("下一张")
         assert_labels("当前位置 2 / 15", "上一张", "删除", "下一张")
         capture("13_窄屏大字体")
@@ -102,6 +106,8 @@ def layout_checks():
         tap("查看全部")
         tap("视频")
         tap("其他")
+        if query("新建整理？", tree()):
+            tap("新建整理")
         assert_labels("当前位置 1 / 1")
         tap("下一张")
         assert_labels("当前位置 1 / 1")
