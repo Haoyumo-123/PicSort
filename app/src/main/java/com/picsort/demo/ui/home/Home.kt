@@ -31,7 +31,8 @@ fun Home(app: AppState, model: PicSortModel, requestAccess: () -> Unit, openSett
     val photos = catalog.media.filter { it.kind == Kind.PHOTO }
     val videos = catalog.media.filter { it.kind == Kind.VIDEO }
     val cover = catalog.byId[app.review.currentId] ?: catalog.media.firstOrNull()
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    val scroll = key(catalog.demo) { rememberScrollState() }
+    Column(Modifier.verticalScroll(scroll).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 65.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.brand), null, Modifier.size(58.dp))
